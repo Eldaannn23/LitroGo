@@ -2,13 +2,20 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 
 const raiz = fileURLToPath(new URL("../..", import.meta.url));
+/** El programa de Deno, sin pasar por "deno/bin.cjs": en Linux, al cerrar ese intermediario Deno se queda abierto y las pruebas no terminan. */
+function programaDeno() {
+  const directo = raiz + "node_modules/deno/deno" + (process.platform === "win32" ? ".exe" : "");
+  return existsSync(directo) ? directo : createRequire(import.meta.url)("deno/install_api.cjs").runInstall();
+}
 export async function arrancarFuncion(sb, { puerto, env = {}, red = "", opciones = [] }) {
   const f = { respuesta: { st: 503 } };
   const minis = createServer((_, res) => { res.writeHead(f.respuesta.st || 200, { "Content-Type": "application/json" }); res.end(JSON.stringify(f.respuesta)); });
   await new Promise((ok) => minis.listen(0, "127.0.0.1", ok));
-  const proc = spawn(process.execPath, [raiz + "node_modules/deno/bin.cjs", "run", "--no-lock", "--cached-only", "--allow-net=127.0.0.1,localhost" + red, "--allow-env", "--allow-read", "--allow-sys", ...opciones, raiz + "supabase/functions/importar-precios/index.ts"], {
+  const proc = spawn(programaDeno(), ["run", "--no-lock", "--cached-only", "--allow-net=127.0.0.1,localhost" + red, "--allow-env", "--allow-read", "--allow-sys", ...opciones, raiz + "supabase/functions/importar-precios/index.ts"], {
     cwd: raiz,
     env: { ...process.env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:" + puerto, CRON_SECRET: "secreto", SUPABASE_URL: sb.url, SUPABASE_SERVICE_ROLE_KEY: sb.claveServidor, MIN_ESTACIONES: "3", LOTE: "2", MINISTERIO_API: `http://127.0.0.1:${minis.address().port}/`, ...env },
   });
