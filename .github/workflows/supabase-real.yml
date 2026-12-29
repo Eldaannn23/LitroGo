@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency: # dos a la vez usarían el mismo proyecto. Y no se corta la que esté en marcha: dejaría usuarios de prueba sin borrar
+  group: supabase-real
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: bash
@@ -35,4 +39,4 @@ jobs:
       - run: npm ci
       - run: npm run test:supabase 2>&1 | tee salida.txt
       - if: always()
-        run: .github/resumen.sh "Supabase real" salida.txt
+        run: node .github/resumen.mjs "Supabase real" salida.txt ${{ job.status }}

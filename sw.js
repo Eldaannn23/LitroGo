@@ -27,7 +27,7 @@ self.addEventListener("fetch", (ev) => {
 });
 
 self.addEventListener("push", (ev) => {
-  let d = {}; try { d = ev.data.json(); } catch {}
+  let d = {}; try { d = ev.data.json() || {}; } catch {}   // "null" también es JSON
   const texto = d.texto || "";
   ev.waitUntil((async () => {
     // la misma alerta sustituye a su aviso anterior. Si el precio es otro, vuelve a sonar; si es el mismo (repetido), no

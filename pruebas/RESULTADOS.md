@@ -8,6 +8,8 @@ Código probado: commit `00f96e45860cd9908f73ec7cecd0eb0795d97d74`, el 30 de dic
 | `npm ci` | **Correcto** | En una copia limpia |
 | `npm test` | **193 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
 | `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
+| `npm run test:enlaces` | **NO EJECUTADA** | |
+| `npm run test:seguridad` | **NO EJECUTADA** | |
 | `npm run test:postgres (PostgreSQL 15)` | **77 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
 | `npm run test:postgres (PostgreSQL 17)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
 | `npm run test:postgres (PostgreSQL 18)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
@@ -745,6 +747,10 @@ SALIDA 0
 | La prueba de avisos se rendía a los 25 s y no decía por qué. En un Chrome recién creado, Google a veces rechaza el primer registro (`PHONE_REGISTRATION_ERROR`) y Chrome espera unos 20 s antes de repetirlo | `con-internet/push`, `informe` |
 | El informe de la fase 4 daba los avisos reales por aprobados cuando la última ejecución estaba omitida. Ahora la tabla se genera de las salidas | `informe` |
 | La función de Supabase podía ejecutarse fuera de la Unión Europea, donde el Ministerio corta la conexión, y el error del servicio de reserva tapaba el del principal | `programar`, `funcion-importar` |
+| El resumen de GitHub (`resumen.sh`) daba por aprobada una prueba cancelada por agotar su tiempo (Node la cuenta aparte, con `fail 0`) y también una ejecución con cero pruebas. Ahora usa el mismo criterio que esta tabla | `informe` |
+| Las pruebas de servicios de otros se lanzaban en los PR, y un Ministerio que no responde parecía un fallo del código | `informe` |
+| Si fallaba uno de los dos servicios de mapas, no se sabía nada del otro | `con-internet/mapas` |
+| Un aviso con el contenido `null` no enseñaba nada, y Chrome exige enseñar algo | `informe` |
 | Al clonar en Windows, los archivos cambiaban de saltos de línea y fallaba una prueba | `seguridad` |
 
 ## Fallos reproducidos en la fase 4 (auditoría final)
@@ -777,12 +783,13 @@ Lo que allí se ejecuta y aquí no:
 
 - **Programación con `pg_cron`, `pg_net` y Vault**, en la base oficial de Supabase 15.20 y 17.12: 5 aprobadas en cada una. Incluye las migraciones con el rol `postgres`, la primera instalación, la segunda ejecución, un secreto distinto y una importación lanzada por `pg_cron`. Es su base de datos, **no un proyecto de Supabase**.
 - **Avisos push reales**: 4 aprobadas en Linux.
-- **Los dos trabajos del Ministerio salen en rojo**: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Comprobado el 30/12/2026 con check-host.net desde unos 25 países. El servicio de reserva contesta 503. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
+- **Pruebas con servicios reales**: a mano y los lunes, fuera de los PR. *Ejecutar* en verde solo dice que no hay fallos; que se ha comprobado lo dice *Comprobado*, que si no queda en gris.
+- **El Ministerio sale como NO COMPROBADO**: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Comprobado el 30/12/2026 con check-host.net desde unos 25 países. El servicio de reserva contesta 503. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
 
 ## No comprobado
 
 - **Un proyecto real de Supabase**: su API, Auth, los correos, los límites de la Edge Function y **si el Ministerio acepta sus conexiones** (desde Fráncfort sí responde, pero no se ha probado desde Supabase). Falta un proyecto y sus claves.
-- **La web publicada con esta versión**: GitHub Pages sirve `main`, que no se ha tocado.
+- **La web publicada con esta versión**: GitHub Pages sirve `main`, que solo tiene la fase 1.
 - Chrome en un móvil o una tableta físicos: se ha usado Chrome de escritorio con esos tamaños de pantalla.
 - Avisos en Firefox, Safari y Edge.
 - Comportamiento con muchas visitas a la vez.

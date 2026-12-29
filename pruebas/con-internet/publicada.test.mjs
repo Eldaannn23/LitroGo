@@ -3,6 +3,7 @@
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { Caido, pedir } from "../ayuda/externo.mjs";
 import { abrirChrome, vigilar, SOL } from "../ayuda/web.mjs";
 
 const url = (process.env.PUBLICADA || "https://eldaannn23.github.io/LitroGo/").replace(/\/?$/, "/");
@@ -24,12 +25,15 @@ test("la versión publicada es la de esta carpeta", async (t) => {
 });
 describe("en Chrome", { concurrency: 3 }, () => {
 for (const [nombre, viewport] of [["móvil", { width: 390, height: 844 }], ["tableta", { width: 820, height: 1100 }], ["ordenador", { width: 1366, height: 800 }]])
-  test(`${nombre}: las páginas abren sin errores y el buscador da precios reales`, { timeout: 60000 }, async () => {
+  test(`${nombre}: las páginas abren sin errores y el buscador da precios reales`, { timeout: 120000 }, async (t) => {
     const ctx = await nav.newContext({ locale: "es-ES", timezoneId: "Europe/Madrid", viewport }); await ctx.addInitScript((o) => { if (window === top) { localStorage.setItem("gr_prefUbicacion", '"no"'); localStorage.setItem("gr_ultimoOrigen", o); } }, JSON.stringify({ ...SOL, nombre: "Puerta del Sol, Madrid" }));
     const errores = {};
     await Promise.all(PAGINAS.slice(1, 12).map(async (n) => { const p = await ctx.newPage(), e = vigilar(p); await p.goto(url + n); await p.waitForTimeout(1500); if (e.length) errores[n] = e; const d = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (d > 0) errores[n] = [...(errores[n] || []), `se desborda ${d} px`]; await p.close(); }));
     const p = await ctx.newPage(); await p.goto(url + "buscador.html"); const ok = await p.waitForSelector("#lista .tarjeta .precio", { timeout: 30000 }).then(() => true, () => false);
     const txt = ok ? await p.innerText("#fecha-datos").catch(() => "") : (await p.innerText("#lista")).slice(0, 200); await ctx.close();
-    assert.ok(ok, "el buscador no enseña precios: " + txt); assert.deepEqual(errores, {}); console.log(`   ${nombre}: ${txt}`);
+    assert.deepEqual(errores, {});
+    // sin precios: es un fallo, salvo que el Ministerio tampoco responda a este equipo (en GitHub no lo hace nunca)
+    if (!ok) try { await pedir("https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/28"); } catch (e) { if (e instanceof Caido) return t.skip("NO COMPROBADA: las páginas abren bien, pero sin precios porque " + e.message); throw e; }
+    assert.ok(ok, "el buscador no enseña precios: " + txt); console.log(`   ${nombre}: ${txt}`);
   });
 });

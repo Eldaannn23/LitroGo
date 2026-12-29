@@ -130,8 +130,8 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 
 | Orden | Qué comprueba |
 | --- | --- |
-| `npm run test:api` | Ministerio, Photon y OSRM reales |
-| `npm run test:importacion` | La lista real del Ministerio importada con la función real, tres veces a la vez y con fallos a medias |
+| `npm run test:api` | Ministerio, Photon y OSRM reales. Por separado: `test:ministerio` y `test:mapas` |
+| `npm run test:importacion` | La lista real del Ministerio importada con la función real: precio a precio contra lo que lee la web, tres veces a la vez, con listas cortadas y con un error de PostgreSQL a mitad de la publicación |
 | `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal, en cuatro partes: registro, recepción, suscripción caducada y renovación. Dice si falla el navegador, Google o LitroGo. Las claves se crean en cada ejecución y no se guardan |
 | `npm run test:publicada` | La web publicada en GitHub Pages |
 | `npm run test:postgres` | Migraciones, permisos y varias importaciones a la vez, en un PostgreSQL desechable: `PG_PRUEBAS=postgres://… npm run test:postgres` |
@@ -140,9 +140,18 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 
 ### En GitHub
 
-En cada Pull Request se ejecuta `.github/workflows/pruebas.yml`, y cada comprobación sale por separado, en verde o en rojo: `npm test`, `npm run test:tipos`, enlaces y archivos, seguridad, migraciones con permisos y concurrencia en PostgreSQL 15 y 17, y la programación en la base oficial de Supabase 15 y 17. No usa claves ni servicios externos, y una prueba omitida cuenta como fallo.
+**Obligatorias** (`pruebas.yml`, en cada Pull Request y al cambiar `main`): `npm test`, tipos, enlaces y archivos, seguridad, `npm audit`, migraciones con permisos y concurrencia en PostgreSQL 15, 17 y 18, y la programación en la base oficial de Supabase 15 y 17. No usan claves ni servicios externos. Solo sale en verde lo aprobado: una prueba fallida, omitida, cancelada o sin ejecutar pone el trabajo en rojo.
 
-Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano, los lunes y en los PR que cambian algo que depende de ellos. Una prueba omitida pone el trabajo en rojo. **Los dos trabajos del Ministerio salen en rojo en GitHub** porque su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos: esas dos pruebas hay que lanzarlas desde un ordenador en España. La de un proyecto real de Supabase está aparte, en `supabase-real.yml`, y solo se lanza a mano.
+**Con servicios reales** (`servicios-externos.yml`, a mano y los lunes; no se lanzan en los Pull Request). Cada servicio tiene dos trabajos:
+
+- *Ejecutar*: sale en rojo si el servicio responde y algo falla. En verde solo quiere decir que no hay fallos.
+- *Comprobado*: solo se ejecuta si se ha comprobado todo. En gris significa **NO COMPROBADA**, y el resumen dice por qué.
+
+El Ministerio sale siempre como NO COMPROBADA en GitHub: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Para comprobarlo de verdad, lanza `npm run test:ministerio` y `npm run test:importacion` en un ordenador en España.
+
+**Un proyecto real de Supabase** (`supabase-real.yml`): solo a mano y con sus secretos. Sin ellos sale en rojo.
+
+El botón para lanzar los dos últimos aparece cuando esos archivos están en `main`.
 
 ## Logo
 

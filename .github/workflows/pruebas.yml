@@ -1,5 +1,6 @@
-# Se ejecuta en cada PR y al cambiar main. No usa claves ni servicios externos: si algo sale en rojo, es del código.
-# Las pruebas con servicios reales están en servicios-externos.yml.
+# Las pruebas OBLIGATORIAS: se ejecutan en cada PR y al cambiar main. No usan claves ni servicios como el del Ministerio: si algo
+# sale en rojo, es del código o de sus librerías. Fallidas, omitidas, canceladas o sin ejecutar: todo lo que no es aprobado, en rojo.
+# Las pruebas con servicios reales están en servicios-externos.yml y no se lanzan en los PR.
 name: Pruebas
 
 on:
@@ -32,7 +33,7 @@ jobs:
       - run: npm ci
       - run: npm test 2>&1 | tee salida.txt
       - if: always()
-        run: .github/resumen.sh "npm test" salida.txt
+        run: node .github/resumen.mjs "npm test" salida.txt ${{ job.status }}
 
   tipos:
     name: npm run test:tipos
@@ -44,7 +45,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npm run test:tipos
+      - run: npm run test:tipos 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "Tipos" salida.txt ${{ job.status }} --orden
 
   enlaces:
     name: Enlaces y archivos
@@ -57,7 +60,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm run test:enlaces 2>&1 | tee salida.txt # no necesita instalar nada
       - if: always()
-        run: .github/resumen.sh "Enlaces y archivos" salida.txt
+        run: node .github/resumen.mjs "Enlaces y archivos" salida.txt ${{ job.status }}
 
   seguridad:
     name: Seguridad
@@ -71,7 +74,21 @@ jobs:
       - run: npm ci
       - run: npm run test:seguridad 2>&1 | tee salida.txt
       - if: always()
-        run: .github/resumen.sh "Seguridad" salida.txt
+        run: node .github/resumen.mjs "Seguridad" salida.txt ${{ job.status }}
+
+  librerias:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --orden
 
   migraciones:
     name: Migraciones, permisos y concurrencia (PostgreSQL ${{ matrix.version }})
@@ -80,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [15, 17] # las dos que usa Supabase
+        version: [15, 17, 18] # las dos que usa Supabase y la última
     services:
       postgres:
         image: postgres:${{ matrix.version }}
@@ -96,7 +113,7 @@ jobs:
       - run: npm run test:postgres 2>&1 | tee salida.txt
         env: { PG_PRUEBAS: "postgres://postgres:prueba@localhost:5432/postgres" }
       - if: always()
-        run: .github/resumen.sh "PostgreSQL ${{ matrix.version }} (no es Supabase)" salida.txt
+        run: node .github/resumen.mjs "PostgreSQL ${{ matrix.version }} (no es Supabase)" salida.txt ${{ job.status }}
 
   extensiones:
     name: Programación con pg_cron, pg_net y Vault (base de Supabase ${{ matrix.version }})
@@ -124,4 +141,4 @@ jobs:
       - if: failure()
         run: docker logs base 2>&1 | tail -80
       - if: always()
-        run: .github/resumen.sh "Extensiones de Supabase ${{ matrix.version }} (no es un proyecto real)" salida.txt
+        run: node .github/resumen.mjs "Extensiones de Supabase ${{ matrix.version }} (no es un proyecto real)" salida.txt ${{ job.status }}
