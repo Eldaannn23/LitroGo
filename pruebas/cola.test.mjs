@@ -44,7 +44,8 @@ const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 const sinSolapes = (l) => { l = [...l].sort((a, b) => a.de - b.de); for (let i = 1; i < l.length; i++) assert.ok(l[i - 1].a !== null && l[i - 1].a <= l[i].de, `${l[i].m} ${l[i].r} empezó sin haber terminado ${l[i - 1].m} ${l[i - 1].r}`); };
 const enRuta = (metodo, tabla, ms, veces = 1) => { let n = 0; return (m, r) => (m === metodo && r.endsWith("/" + tabla) && ++n <= veces ? ms : 0); };
 
-describe("cola de sincronización", { concurrency: 5 }, () => {
+// de dos en dos: las bases y el servidor simulado comparten este proceso, y con más a la vez el servidor no contesta en ESPERA_MS
+describe("cola de sincronización", { concurrency: 2 }, () => {
 test("petición de más de 30 s (con los tiempos reales): nada empieza hasta que la anterior ha terminado", PARALELO, async (t) => {
   const m = await mundo(t), p = await m.abrir(sReal); await entrar(p); await p.evaluate(() => { window.escrituras = []; });
   m.sb.estado.demora = enRuta("POST", "favoritos", 34000);
