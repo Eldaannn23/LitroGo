@@ -1,0 +1,65 @@
+// Lo que solo se puede probar con varias conexiones a la vez: hace falta un PostgreSQL de verdad.
+//   PG_PRUEBAS=postgres://usuario:clave@localhost:5432/postgres npm run test:postgres
+// Sin PG_PRUEBAS sale como NO EJECUTADA, nunca como aprobada.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { crearBase, estacion, REAL } from "../ayuda/base.mjs";
+
+const skip = !REAL && "NO EJECUTADA: falta PG_PRUEBAS (un servidor PostgreSQL desechable)";
+const lista = (n, p) => Array.from({ length: n }, (_, i) => estacion(i + 1, { g95: p, diesel: p }));
+const foto = async (b) => (await b.admin("select precio::text p, count(*)::int n, count(distinct fecha_ministerio)::int f from precios_actuales group by 1 order by 1")).rows;
+const solo = (p, n = 40) => [{ p, n, f: 1 }];
+const publicar = (b, id) => b.servidor("select publicar_importacion($1) r", [id]);
+/** Publica en una transacción que se queda abierta hasta llamar a soltar(). */
+async function retener(b, id) {
+  let soltar, listo; const puerta = new Promise((ok) => (soltar = ok)), hecho = new Promise((ok) => (listo = ok));
+  const fin = b.pg.transaction(async (tx) => { await tx.exec("set local role service_role"); await tx.query("select publicar_importacion($1)", [id]); listo(); await puerta; });
+  await Promise.race([hecho, fin]); return { soltar, fin };
+}
+/** Espera a que esa conexión esté bloqueada de verdad por otra (no vale una pausa a ojo). */
+async function bloqueada(b, otra) {
+  for (let i = 0; i < 200; i++) { if ((await b.admin("select cardinality(pg_blocking_pids($1)) n", [otra.pg.pid])).rows[0].n) return; await new Promise((r) => setTimeout(r, 25)); }
+  assert.fail("la segunda publicación no ha esperado a la primera");
+}
+const preparar = async () => { const b = await crearBase(); await b.importar(lista(20, 1.5), "now() - interval '3 hours'"); return [b, await b.otra(), await b.otra()]; };
+
+test("dos a la vez, primero la nueva: la vieja espera y se rechaza", { skip }, async () => {
+  const [b, c1, c2] = await preparar(), vieja = await b.preparar(lista(20, 1.4), "now() - interval '2 hours'", 5), nueva = await b.preparar(lista(20, 1.3), "now() - interval '1 hour'", 5);
+  const t = await retener(c1, nueva); assert.deepEqual(await foto(b), solo("1.500"), "sin confirmar, los demás siguen viendo la anterior entera");
+  const v = publicar(c2, vieja).then(() => "publicada", (e) => e.message); await bloqueada(b, c2); t.soltar(); await t.fin;
+  assert.match(await v, /DATOS_ANTIGUOS/); assert.deepEqual(await foto(b), solo("1.300"));
+});
+test("dos a la vez, primero la vieja: gana la nueva", { skip }, async () => {
+  const [b, c1, c2] = await preparar(), vieja = await b.preparar(lista(20, 1.4), "now() - interval '2 hours'", 5), nueva = await b.preparar(lista(20, 1.3), "now() - interval '1 hour'", 5);
+  const t = await retener(c1, vieja), n = publicar(c2, nueva); await bloqueada(b, c2); t.soltar(); await t.fin; await n;
+  assert.deepEqual(await foto(b), solo("1.300"));
+});
+test("la misma importación publicada dos veces a la vez: una sola vale", { skip }, async () => {
+  const [b, c1, c2] = await preparar(), id = await b.preparar(lista(20, 1.3), "now()", 5);
+  const r = await Promise.allSettled([publicar(c1, id), publicar(c2, id)]); assert.deepEqual(r.map((x) => x.status).sort(), ["fulfilled", "rejected"]);
+  assert.match(r.find((x) => x.reason).reason.message, /DESCONOCIDA/); assert.deepEqual(await foto(b), solo("1.300"));
+});
+test("la conexión se corta a mitad de publicar: precios intactos y se puede repetir", { skip }, async () => {
+  const [b, c1, c2] = await preparar(), id = await b.preparar(lista(20, 1.3), "now()", 5), t = await retener(c1, id), roto = t.fin.catch(() => "cortada");
+  await b.admin("select pg_terminate_backend($1)", [c1.pg.pid]); t.soltar(); assert.equal(await roto, "cortada");
+  assert.deepEqual(await foto(b), solo("1.500")); await publicar(c2, id); assert.deepEqual(await foto(b), solo("1.300"));
+});
+test("no se publica con un lote a medio llegar", { skip }, async () => {
+  const [b, c1, c2] = await preparar(), l = lista(20, 1.3), id = (await b.servidor("select iniciar_importacion(now(), 2, 20, 40) id")).rows[0].id, cargar = "select cargar_lote($1, $2, $3)";
+  await b.servidor(cargar, [id, 1, JSON.stringify(l.slice(0, 10))]);
+  let soltar, listo; const puerta = new Promise((ok) => (soltar = ok)), hecho = new Promise((ok) => (listo = ok));
+  const carga = c1.pg.transaction(async (tx) => { await tx.query(cargar, [id, 2, JSON.stringify(l.slice(10))]); listo(); await puerta; }); await hecho;
+  const p = publicar(c2, id); await bloqueada(b, c2); soltar(); await carga; await p; assert.deepEqual(await foto(b), solo("1.300"));
+});
+test("doce importaciones en carrera y desordenadas: queda la más reciente, entera", { skip }, async () => {
+  const [b, ...c] = await preparar(); while (c.length < 6) c.push(await b.otra());
+  const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => b.preparar(lista(20, 1.31 + i / 100), `now() - interval '${100 - i * 5} minutes'`, 5)));
+  const orden = [3, 11, 0, 7, 5, 10, 1, 9, 2, 8, 4, 6], r = await Promise.allSettled(orden.map((n, i) => publicar(c[i % c.length], ids[n])));
+  for (const x of r) if (x.reason) assert.match(x.reason.message, /DATOS_ANTIGUOS/);
+  assert.equal(r[orden.indexOf(11)].status, "fulfilled"); assert.deepEqual(await foto(b), solo("1.420"));
+});
+test("límites de cuenta con peticiones simultáneas", { skip }, async () => {
+  const [b, ...c] = await preparar(), u = await b.usuario("carrera@prueba.test"); while (c.length < 6) c.push(await b.otra());
+  const r = await Promise.allSettled(Array.from({ length: 18 }, (_, i) => c[i % 6].user(u, "insert into favoritos (gasolinera_id) values ($1)", [String(i + 1)])));
+  assert.equal(r.filter((x) => x.status === "fulfilled").length, 10); for (const x of r) if (x.reason) assert.match(x.reason.message, /LIMITE_PLAN/);
+});

@@ -52,6 +52,7 @@
     return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   }
   /** "29/12/2026 20:57:34" (hora de Madrid) → milisegundos, o null si no se entiende o no existe.
+      En marzo, de 02:00:00 a 02:59:59 no existe: el reloj salta a las 3. Se rechaza, no se interpreta como otra.
       En la hora que se repite en octubre se toma la primera: un precio nunca parece más nuevo de lo que es. */
   function instanteMinisterio(txt) {
     const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(String(txt || "").trim());
@@ -59,8 +60,8 @@
     const [d, mes, a, h, mi, s] = m.slice(1).map((x) => Number(x || 0));
     const local = Date.UTC(a, mes - 1, d, h, mi, s), c = new Date(local);
     if (c.getUTCDate() !== d || c.getUTCMonth() !== mes - 1 || h > 23 || mi > 59 || s > 59) return null;
-    const verano = local - 7200000, invierno = local - 3600000;
-    return horaEn("Europe/Madrid", verano) === local ? verano : invierno;
+    // Se prueban los dos desfases y solo vale el que, de vuelta a Madrid, da la misma hora
+    return [local - 7200000, local - 3600000].find((ms) => horaEn("Europe/Madrid", ms) === local) ?? null;
   }
 
   /** Antigüedad de los datos: "actual" (hasta 3 h), "retrasado" (hasta 24 h) o "antiguo". */

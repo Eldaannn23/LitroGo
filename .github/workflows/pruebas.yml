@@ -1,0 +1,99 @@
+# Se ejecuta en cada PR y al cambiar main. No usa claves ni servicios externos: si algo sale en rojo, es del código.
+# Las pruebas con servicios reales están en servicios-externos.yml.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
+
+jobs:
+  pruebas:
+    name: npm test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0, persist-credentials: false } # todo el historial: se buscan secretos también en él
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test 2>&1 | tee salida.txt
+      - if: always()
+        run: .github/resumen.sh "npm test" salida.txt
+
+  tipos:
+    name: npm run test:tipos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:tipos
+
+  enlaces:
+    name: Enlaces y archivos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - run: npm run test:enlaces 2>&1 | tee salida.txt # no necesita instalar nada
+      - if: always()
+        run: .github/resumen.sh "Enlaces y archivos" salida.txt
+
+  seguridad:
+    name: Seguridad
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:seguridad 2>&1 | tee salida.txt
+      - if: always()
+        run: .github/resumen.sh "Seguridad" salida.txt
+
+  migraciones:
+    name: Migraciones, permisos y concurrencia (PostgreSQL ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [15, 17] # las dos que usa Supabase
+    services:
+      postgres:
+        image: postgres:${{ matrix.version }}
+        env: { POSTGRES_PASSWORD: prueba } # servidor desechable de esta ejecución
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:postgres 2>&1 | tee salida.txt
+        env: { PG_PRUEBAS: "postgres://postgres:prueba@localhost:5432/postgres" }
+      - if: always()
+        run: .github/resumen.sh "PostgreSQL ${{ matrix.version }} (no es Supabase)" salida.txt

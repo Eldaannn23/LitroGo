@@ -107,13 +107,16 @@ npm test
 | Archivo | Qué comprueba |
 | --- | --- |
 | `unitarias` | Cálculos, fechas imposibles, cambios de hora, horarios (también en Canarias), tendencias |
-| `estatico` | Enlaces, etiquetas, secretos, CSP, SEO, contraste, servicios externos declarados en la política de privacidad |
+| `estatico` | Enlaces, archivos, etiquetas, SEO y contraste |
+| `seguridad` | Secretos (también en el historial), CSP, firmas de las librerías, clave pública, servicios declarados en la política de privacidad y flujos de GitHub |
 | `base-datos` | Migraciones, permisos, RLS, límites e importación de todo o nada, en un PostgreSQL embebido (PGlite) |
+| `importacion` | Cada forma de que una importación llegue mal: lotes que faltan, sobran o se repiten, cuentas que no cuadran y fechas imposibles |
 | `funcion-importar` | La Edge Function real, con Deno, y fallos provocados en cada paso de la importación |
 | `avisos` | Avisos push desde la función: caducados, averiados y repetidos (servicio de avisos simulado) |
 | `cuentas` | Registro, entrada, salida y recuperación de contraseña en Chrome (servidor de cuentas simulado) |
 | `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
 | `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
+| `revision` | Fallos encontrados al revisar juntos los PR 1 y 2 |
 | `guion-supabase` | Que el guion para un Supabase real funciona, contra el simulador |
 
 Para repetir las de la web en otra fecha, por ejemplo la noche del cambio de hora: `RELOJ=2026-10-25T00:30:00Z npm run test:web`.
@@ -125,7 +128,14 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 | `npm run test:api` | Ministerio, Photon y OSRM reales |
 | `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal |
 | `npm run test:publicada` | La web publicada en GitHub Pages |
+| `npm run test:postgres` | Migraciones, permisos y varias importaciones a la vez, en un PostgreSQL desechable: `PG_PRUEBAS=postgres://… npm run test:postgres` |
 | `npm run test:supabase` | Un proyecto **real** de Supabase. Sin credenciales no se ejecuta (ver `supabase/LEEME.md`) |
+
+### En GitHub
+
+En cada Pull Request se ejecuta `.github/workflows/pruebas.yml`, y cada comprobación sale por separado, en verde o en rojo: `npm test`, `npm run test:tipos`, enlaces y archivos, seguridad, y migraciones con permisos y concurrencia en PostgreSQL 15 y 17. No usa claves ni servicios externos, y una prueba omitida cuenta como fallo.
+
+Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano o los lunes, nunca en un PR.
 
 ## Logo
 

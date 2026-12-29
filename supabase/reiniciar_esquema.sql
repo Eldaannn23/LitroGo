@@ -16,7 +16,7 @@ drop function if exists public.crear_perfil_nuevo_usuario(), public.marcar_actua
   public.distancia_km(double precision, double precision, double precision, double precision),
   public.gasolineras_cercanas(double precision, double precision, double precision, text),
   public.opiniones_de(text), public.valoracion_de(text), public.consumo_real(uuid), public.exportar_mis_datos(),
-  public.borrar_mi_cuenta(), public.importar_precios(jsonb, timestamptz), public.iniciar_importacion(timestamptz, integer, integer),
+  public.borrar_mi_cuenta(), public.importar_precios(jsonb, timestamptz), public.iniciar_importacion(timestamptz, integer, integer), public.iniciar_importacion(timestamptz, integer, integer, integer),
   public.cargar_lote(uuid, integer, jsonb), public.publicar_importacion(uuid), public.descartar_importacion(uuid), public.alertas_a_notificar(),
   public.limitar_reportes(), public.limitar_repostajes(), public.registrar_push(text, text, text), public.endpoint_push_valido(text),
   public.cerrar_importacion(timestamptz, integer, integer), public.rearmar_alertas() cascade;

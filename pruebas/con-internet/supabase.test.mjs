@@ -22,6 +22,18 @@ const usuario = async () => {
 before(async () => { if (skip) return; admin = createClient(URL_, SEC, op); anon = createClient(URL_, PUB, op); ana = await usuario(); beto = await usuario(); ids = (await bien(anon.from("gasolineras").select("id").limit(11))).map((g) => g.id); });
 after(async () => { for (const id of creados) await admin.auth.admin.deleteUser(id).catch(() => {}); });
 
+test("están aplicadas todas las migraciones, en su última versión", { skip }, async () => {
+  // no escribe nada: la fecha es imposible y las importaciones no existen
+  const f = await admin.rpc("iniciar_importacion", { p_fecha: "2020-01-01T00:00:00Z", p_lotes: 1, p_estaciones: 1, p_precios: 1 }); assert.match(f.error?.message || "", /FECHA_NO_VALIDA/, "falta 20261231000001_revision_independiente.sql");
+  const l = await admin.rpc("cargar_lote", { p_importacion: randomUUID(), p_lote: 1, p_datos: [{ id: "1" }] }); assert.match(l.error?.message || "", /IMPORTACION_DESCONOCIDA/);
+  const a = await admin.rpc("importar_precios", { p_datos: [], p_fecha: "2020-01-01T00:00:00Z" }); assert.ok(a.error, "sigue la función antigua, que publicaba lote a lote");
+  assert.equal((await bien(anon.from("combustibles").select("id"))).length, 10, "falta semillas.sql"); await bien(admin.from("suscripciones_push").select("id").limit(1)); await bien(admin.from("alertas").select("id").limit(1));
+});
+test("quitar un vehículo conserva sus repostajes", { skip }, async () => {
+  const v = await bien(beto.from("vehiculos").insert({ marca: "Seat", modelo: "León", combustible_id: "g95" }).select("id").single());
+  const r = await bien(beto.from("repostajes").insert({ vehiculo_id: v.id, combustible_id: "g95", litros: 10, precio_litro: 1.5, importe_total: 15 }).select("id").single());
+  await bien(beto.from("vehiculos").delete().eq("id", v.id)); assert.deepEqual(await bien(beto.from("repostajes").select("id, vehiculo_id")), [{ id: r.id, vehiculo_id: null }]); await bien(beto.from("repostajes").delete().eq("id", r.id));
+});
 test("los precios publicados son todos de la misma importación y recientes", { skip }, async (t) => {
   const p = await bien(anon.from("precios_actuales").select("fecha_ministerio").order("fecha_ministerio", { ascending: false }).limit(1)); if (!p.length) return t.skip("NO EJECUTADA: la base no tiene precios; ejecuta antes la función importar-precios");
   const vieja = await bien(anon.from("precios_actuales").select("fecha_ministerio").order("fecha_ministerio", { ascending: true }).limit(1)); assert.equal(p[0].fecha_ministerio, vieja[0].fecha_ministerio, "hay fechas mezcladas");
@@ -29,7 +41,7 @@ test("los precios publicados son todos de la misma importación y recientes", { 
 });
 test("un visitante no lee datos privados ni usa funciones del servidor; un usuario tampoco", { skip }, async () => {
   for (const x of ["perfiles", "vehiculos", "favoritos", "repostajes", "alertas", "opiniones", "suscripciones_push", "importaciones", "importaciones_en_curso", "importaciones_lotes", "registro_opiniones"]) await denegado(anon.from(x).select("*").limit(1), x);
-  for (const c of [anon, ana]) for (const [f, a] of [["iniciar_importacion", { p_fecha: new Date().toISOString(), p_lotes: 1, p_estaciones: 1 }], ["publicar_importacion", { p_importacion: randomUUID() }], ["alertas_a_notificar", {}], ["rearmar_alertas", {}]]) await denegado(c.rpc(f, a), f);
+  for (const c of [anon, ana]) for (const [f, a] of [["iniciar_importacion", { p_fecha: new Date().toISOString(), p_lotes: 1, p_estaciones: 1, p_precios: 1 }], ["publicar_importacion", { p_importacion: randomUUID() }], ["alertas_a_notificar", {}], ["rearmar_alertas", {}]]) await denegado(c.rpc(f, a), f);
   await denegado(ana.from("perfiles").update({ tipo_cuenta: "premium" }).eq("id", ana.id), "hacerse premium");
   await denegado(ana.from("precios_actuales").update({ precio: 0.5 }).eq("combustible_id", "g95"), "cambiar precios");
 });
@@ -47,6 +59,7 @@ test("cada usuario solo ve, cambia y borra lo suyo", { skip }, async (t) => {
 });
 test("exportar trae solo lo propio y borrar la cuenta lo borra todo", { skip }, async () => {
   const x = JSON.stringify(await bien(ana.rpc("exportar_mis_datos"))); assert.ok(x.includes("Ibiza")); assert.ok(!JSON.stringify(await bien(beto.rpc("exportar_mis_datos"))).includes("Ibiza"));
+  await bien(ana.from("alertas").insert({ tipo: "zona", lat: 40.4, lon: -3.7, radio_km: 5, combustible_id: "g95", precio_objetivo: 1 })); assert.equal((await bien(admin.from("alertas").select("id").eq("usuario_id", ana.id))).length, 1);
   await bien(ana.rpc("borrar_mi_cuenta")); const { data } = await admin.auth.admin.getUserById(ana.id); assert.equal(data?.user ?? null, null);
-  assert.equal((await bien(admin.from("vehiculos").select("*").eq("usuario_id", ana.id))).length, 0);
+  assert.equal((await bien(admin.from("alertas").select("id").eq("usuario_id", ana.id))).length, 0);
 });

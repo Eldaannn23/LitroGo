@@ -398,7 +398,7 @@
       if (!mejorAhora) { GR.toast("Sin precio actual", "No sabemos el precio de ahora, así que no podemos detectar una bajada. Inténtalo en unos minutos.", "error"); return; }
       a.objetivo = Math.round((mejorAhora - 0.001) * 1000) / 1000;
     }
-    if (!(a.objetivo > 0.2 && a.objetivo < 10)) { GR.toast("Precio no válido", "Indica un precio objetivo en euros por litro, por ejemplo 1,450.", "error"); return; }
+    if (!(a.objetivo > 0.2 && a.objetivo < 9.999)) { GR.toast("Precio no válido", "Indica un precio objetivo en euros por litro, por ejemplo 1,450.", "error"); return; }
     GR.alertas.anadir(a);
     GR.toast("Alerta creada", `Te avisaremos cuando ${GR.combustible(a.combustible).nombre} esté a ${fmtPrecio(a.objetivo)} €/L o menos.`, "ok");
     try { await GR.comprobarAlertas(); } catch {}
@@ -447,12 +447,13 @@
         return;
       }
       const b = ev.target.querySelector('button[type="submit"]'); b.disabled = true;
+      let visible = true;
       try {
-        if (GR.nube?.configurada) await GR.nube.publicarOpinion(id, { nota: notaElegida, texto });
+        if (GR.nube?.configurada) visible = (await GR.nube.publicarOpinion(id, { nota: notaElegida, texto })) === "publicada";
         else GR.opiniones.anadir(id, { nombre, nota: notaElegida, texto });
         GR.guardar("nombre", nombre);
         $("#o-texto").value = ""; notaElegida = 0; pintarEstrellas();
-        GR.toast("Gracias por tu opinión", GR.nube?.configurada ? "Ya es pública." : "Se ha guardado en este dispositivo.", "ok");
+        GR.toast("Gracias por tu opinión", !visible ? "Se ha guardado, pero está pendiente de revisión porque otras personas la habían reportado." : GR.nube?.configurada ? "Ya es pública." : "Se ha guardado en este dispositivo.", "ok");
         pintarOpiniones();
       } catch (err) { GR.toast("No se ha publicado", err.message, "error", 8000); }
       b.disabled = false;
@@ -467,12 +468,19 @@
           GR.toast("Opinión borrada", "", "ok"); pintarOpiniones();
         } else {
           if (!GR.nube.usuario()) return GR.toast("Entra para reportar", "Necesitas una cuenta para avisar de una opinión inadecuada.", "alerta");
-          const motivo = prompt("¿Qué problema tiene esta opinión? (insultos, spam, datos personales...)");
-          if (!motivo?.trim()) return;
-          await GR.nube.reportarOpinion(b.dataset.id, motivo.trim().slice(0, 200));
-          GR.toast("Gracias por avisar", "Las opiniones con varios reportes se ocultan hasta revisarlas.", "ok");
+          const sel = document.createElement("select");
+          sel.className = "motivo-reporte"; sel.dataset.motivo = b.dataset.id; sel.setAttribute("aria-label", "Motivo del reporte");
+          sel.innerHTML = '<option value="">¿Qué problema tiene?</option><option value="spam">Publicidad o spam</option><option value="ofensiva">Insultos u ofensas</option><option value="falsa">Falsa o engañosa</option><option value="otra">Otro (datos personales...)</option>';
+          b.replaceWith(sel); sel.focus();
         }
       } catch (err) { GR.toast("No se pudo hacer", err.message, "error", 7000); }
+    });
+    $("#lista-opiniones").addEventListener("change", async (ev) => {
+      const sel = ev.target.closest("[data-motivo]"); if (!sel?.value) return;
+      sel.disabled = true;
+      try { await GR.nube.reportarOpinion(sel.dataset.motivo, sel.value); GR.toast("Gracias por avisar", "Las opiniones con varios reportes se ocultan hasta revisarlas.", "ok"); }
+      catch (err) { GR.toast("No se pudo hacer", err.message, "error", 7000); }
+      pintarOpiniones();
     });
     window.addEventListener("cambiosesion", pintarOpiniones);
     GR.mejorarSelector($("#o-est"));
@@ -866,10 +874,13 @@
 
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const litros = num("r-litros"), precio = num("r-precio"), importe = num("r-importe"), km = parseInt($("#r-km").value) || null, fecha = new Date($("#r-fecha").value).getTime();
+      // los mismos decimales y límites que la base de datos: si aquí vale, en la cuenta también
+      const red = (n, d) => Number(n.toFixed(d)), litros = red(num("r-litros"), 2), precio = red(num("r-precio"), 3), importe = red(num("r-importe"), 2), km = parseInt($("#r-km").value) || null, fecha = new Date($("#r-fecha").value).getTime();
       const mal = (t) => GR.toast("Revisa el repostaje", t, "error");
       if (!(litros > 0 && litros <= 500)) return mal("Los litros tienen que estar entre 0 y 500.");
-      if (!(precio > 0.2 && precio < 10)) return mal("El precio por litro no parece correcto.");
+      if (!(precio > 0.2 && precio < 9.999)) return mal("El precio por litro no parece correcto.");
+      if (importe > red(litros * precio * 1.01, 2) + 0.05) return mal("El importe no puede ser mayor que los litros por el precio.");
+      if (km && (km < 0 || km > 3000000)) return mal("Los kilómetros no parecen correctos.");
       if (!(importe > 0) || Math.abs(importe - litros * precio) > Math.max(2, litros * precio * 0.25)) return mal("El importe no cuadra con los litros y el precio.");
       if (!fecha || fecha > Date.now() + 60000) return mal("La fecha no puede ser futura.");
       const coche = $("#r-coche").value, mismos = GR.repostajes.todos().filter((r) => r.vehiculoId === coche && r.km);
@@ -957,7 +968,7 @@
     $("#p-borrar").addEventListener("click", async () => {
       const conSesion = !!GR.nube?.usuario();
       if (!confirm(`Se borrarán de este dispositivo tus favoritos, alertas, repostajes, vehículos, opiniones y preferencias.${conSesion ? " También se cerrará la sesión; lo que ya esté en tu cuenta se conserva." : ""} No se puede deshacer. ¿Continuar?`)) return;
-      if (conSesion) await GR.nube.salir().catch(() => {});
+      if (conSesion) await GR.nube.salir({ forzar: true }).catch(() => {}); // ya lo ha confirmado: sin esto, algo sin subir dejaba la sesión y los avisos activos
       try { Object.keys(localStorage).filter((k) => k.startsWith("gr_") || k === "litrogo-sesion").forEach((k) => localStorage.removeItem(k)); } catch {}
       await GR.borrarCache();
       GR.toast("Datos borrados", "LitroGo vuelve a estar como recién instalado en este dispositivo.", "ok");
