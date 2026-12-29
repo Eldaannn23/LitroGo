@@ -9,7 +9,7 @@ const CACHE = "litrogo-2";
 const BASE = ["index.html", "buscador.html", "css/estilos.css", "js/tema.js", "js/config.js", "js/calculos.js", "js/comun.js", "js/nube.js", "js/ui.js", "js/principal.js", "js/herramientas.js",
   "img/litrogo-logo.svg", "img/litrogo-logo-oscuro.svg", "img/litrogo-icono.svg", "favicon.svg", "fuentes/inter.woff2", "fuentes/sora.woff2"];
 
-self.addEventListener("install", (ev) => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE))); });
+self.addEventListener("install", (ev) => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE.map((f) => new Request(f, { cache: "reload" }))))); });
 self.addEventListener("activate", (ev) => ev.waitUntil(
   caches.keys().then((l) => Promise.all(l.filter((k) => k.startsWith("litrogo-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 

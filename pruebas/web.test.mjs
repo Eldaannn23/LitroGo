@@ -177,4 +177,12 @@ test("dirección que no existe en /LitroGo/: la página 404 sale con su aspecto 
   assert.ok(await p.evaluate(() => document.styleSheets.length > 0 && [...document.links].every((a) => a.pathname.startsWith("/LitroGo/") || a.origin !== location.origin)));
   await p.locator('a[href="/LitroGo/"], a[href$="index.html"]').first().click(); await p.waitForSelector("#inicio-form"); await ctx.close();
 });
+test("calculadora sin rutas: el desvío usa la distancia estimada por carretera, no la línea recta", async () => {
+  const { p, fin } = await abrir("ahorro.html", { red: { rutas: false } }); await espera(p, "#c-barata-info", "BALLENOIL"); assert.ok(Math.abs(Number(await p.inputValue("#c-desvio")) - 7.8) <= 0.1, await p.inputValue("#c-desvio")); await fin();
+});
+test("después de publicar una versión nueva, la siguiente visita ya la usa entera", async () => {
+  const cambios = {}, sv = await servir(cambios), ctx = await contexto(nav, {}, { serviceWorkers: "allow" }); await guardado(ctx, CON_ZONA); const p = await ctx.newPage();
+  await p.goto(sv.url + "privacidad.html"); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => navigator.serviceWorker.controller);
+  cambios["js/config.js"] = "window.VERSION_NUEVA = 1; window.LITROGO_CONFIG = {};"; await p.reload(); assert.equal(await p.evaluate(() => window.VERSION_NUEVA), 1); await ctx.close(); sv.cerrar();
+});
 });

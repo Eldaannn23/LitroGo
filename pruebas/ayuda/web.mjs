@@ -13,7 +13,7 @@ const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 export async function servir(cambios = {}) {
   const s = createServer(async (req, res) => {
     const r = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/LitroGo\//, "") || "index.html";
-    try { if (r.includes("..")) throw 0; const c = cambios[r] ?? await readFile(new URL(r, raiz)); res.writeHead(200, { "Content-Type": TIPOS[extname(r)] || "application/octet-stream" }); res.end(c); }
+    try { if (r.includes("..")) throw 0; const c = cambios[r] ?? await readFile(new URL(r, raiz)); res.writeHead(200, { "Content-Type": TIPOS[extname(r)] || "application/octet-stream", "Cache-Control": "max-age=600" }); res.end(c); }
     catch { res.writeHead(404, { "Content-Type": TIPOS[".html"] }); res.end(await readFile(new URL("404.html", raiz))); } // como GitHub Pages
   });
   await new Promise((ok) => s.listen(0, "127.0.0.1", ok));

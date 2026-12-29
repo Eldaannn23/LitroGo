@@ -20,7 +20,7 @@
   /** Convierte una estación del Ministerio. Devuelve null si no tiene una posición válida en España. */
   function normalizar(e) {
     const lat = num(e.Latitud), lon = num(e["Longitud (WGS84)"]);
-    if (!e.IDEESS || lat === null || lon === null || lat < 27 || lat > 44.5 || lon < -18.5 || lon > 4.6) return null;
+    if (!/^\d{1,10}$/.test(e.IDEESS) || lat === null || lon === null || lat < 27 || lat > 44.5 || lon < -18.5 || lon > 4.6) return null;
     const precios = {};
     COMBUSTIBLES.forEach((c) => { const v = num(e[c.campo]); if (v > 0.2 && v < 9.999) precios[c.id] = v; });
     return {

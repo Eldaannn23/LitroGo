@@ -89,7 +89,7 @@
       const desde = o.nombre === "Tu ubicación" ? (o.porIP ? "tu ubicación aproximada" : "tu ubicación") : (o.direccionReal || o.nombre || "tu última búsqueda").split(",")[0];
       $("#c-origen").textContent = `Entre ${cerca.length} gasolineras con ${nomComb} a menos de ${radioUsado} km de ${desde}. ${GR.leer("calcHabitualManual", false) ? "" : "Como gasolinera habitual se usa el precio medio de la zona: cámbialo por el de la tuya. "}El desvío es la ida y vuelta hasta ella.`;
     };
-    const aplicar = () => { $("#c-barata").value = min.p.toFixed(3); $("#c-desvio").value = Math.round(km * 2 * 10) / 10; pintar(); calcularAhorro(); };
+    const aplicar = () => { $("#c-barata").value = min.p.toFixed(3); $("#c-desvio").value = Math.round(km * (minutos == null ? 1.3 : 1) * 2 * 10) / 10; /* sin ruta, la carretera se estima un 30 % más larga */ pintar(); calcularAhorro(); };
     aplicar();
     try {
       const rutas = await GR.distanciasCarretera(o, candidatas.map((x) => x.e));

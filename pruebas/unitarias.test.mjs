@@ -112,3 +112,6 @@ test("la función del servidor entiende las fechas igual que la web", async () =
     const w = C.instanteMinisterio(x); assert.equal(f(x), w === null ? null : new Date(w).toISOString(), x);
   }
 });
+test("un identificador que no sea un número se descarta: va dentro del HTML", () => {
+  assert.equal(C.normalizar({ IDEESS: '1" onclick="x', Latitud: "40,4", "Longitud (WGS84)": "-3,7" }), null); assert.equal(C.normalizar({ IDEESS: "123", Latitud: "40,4", "Longitud (WGS84)": "-3,7" }).id, "123");
+});
