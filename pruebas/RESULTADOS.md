@@ -1,29 +1,733 @@
 # Resultados de las pruebas
 
 <!-- generado -->
-Código probado: commit `e8226346a8fa78d0d4a8ede6adba6e310006f7ac`, el 29 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
+Código probado: commit `6eb7c3a591ba22598739e37b93570743f8c0dacb`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
 
 | Orden | Resultado | Real o simulado |
 | --- | --- | --- |
-| `npm ci` | **NO EJECUTADA** | En una copia limpia |
-| `npm test` | **NO EJECUTADA** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
-| `npm run test:tipos` | **NO EJECUTADA** | Tipos de la Edge Function |
-| `npm run test:postgres (PostgreSQL 15)` | **NO EJECUTADA** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
-| `npm run test:postgres (PostgreSQL 17)` | **NO EJECUTADA** | Igual |
-| `npm run test:postgres (PostgreSQL 18)` | **NO EJECUTADA** | Igual |
-| `npm audit` | **NO EJECUTADA** | Fallos conocidos en las librerías |
-| `RELOJ=2026-10-25T00:30:00Z npm run test:web` | **NO EJECUTADA** | La hora repetida de octubre. Servicios simulados |
-| `RELOJ=2026-03-29T01:00:30Z npm run test:web` | **NO EJECUTADA** | Recién saltada la hora de marzo. Servicios simulados |
-| `npm run test:api` | **NO EJECUTADA** | Ministerio, Photon y OSRM **reales** |
-| `npm run test:importacion` | **NO EJECUTADA** | Lista **real** del Ministerio y función real en PostgreSQL 17 **real**. No es Supabase |
-| `npm run test:push` | **NO EJECUTADA** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
-| `PUBLICADA=http://localhost… npm run test:publicada` | **NO EJECUTADA** | Esta rama servida **en local**, con los servicios **reales** |
-| `npm run test:publicada` | **NO EJECUTADA** | La web **publicada hoy**, que es la de `main`, sin nada de estos PR |
-| `npm run test:extensiones` | **NO EJECUTADA** | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
-| `npm run test:supabase` | **NO EJECUTADA** | Un proyecto **real** de Supabase |
+| `npm ci` | **Correcto** | En una copia limpia |
+| `npm test` | **192 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
+| `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
+| `npm run test:postgres (PostgreSQL 15)` | **77 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
+| `npm run test:postgres (PostgreSQL 17)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
+| `npm run test:postgres (PostgreSQL 18)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
+| `npm audit` | **Correcto** | Fallos conocidos en las librerías |
+| `RELOJ=2026-10-25T00:30:00Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | La hora repetida de octubre. Servicios simulados |
+| `RELOJ=2026-03-29T01:00:30Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | Recién saltada la hora de marzo. Servicios simulados |
+| `npm run test:api` | **3 aprobadas, 0 fallos, 0 omitidas** | Ministerio, Photon y OSRM **reales** |
+| `npm run test:importacion` | **2 aprobadas, 0 fallos, 0 omitidas** | Lista **real** del Ministerio y función real en PostgreSQL 17 **real**. No es Supabase |
+| `npm run test:push` | **4 aprobadas, 0 fallos, 0 omitidas** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
+| `PUBLICADA=http://localhost… npm run test:publicada` | **5 aprobadas, 0 fallos, 0 omitidas** | Esta rama servida **en local**, con los servicios **reales** |
+| `npm run test:publicada` | **FALLO: 4 fallos**, 0 aprobadas, 1 omitidas | La web **publicada hoy**, que es la de `main`, sin nada de estos PR |
+| `npm run test:extensiones` | **NO COMPROBADA: 5 omitidas sin ejecutar**, 0 aprobadas | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
+| `npm run test:supabase` | **NO COMPROBADA: 6 omitidas sin ejecutar**, 0 aprobadas | Un proyecto **real** de Supabase |
 
 ## Detalle
 
+### npm ci
+
+```
+found 0 vulnerabilities
+SALIDA 0
+```
+
+### npm test
+
+```
+✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
+✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
+✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
+✔ una estación repetida: la web se queda con la primera, como el servidor
+✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
+✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
+✔ una importación abandonada queda apuntada en el registro y se limpia sola
+✔ alertas: marcarlas como cumplidas no permite guardar infinitas
+✔ alertas: el alta lleva su identificador, y repetirla no la duplica ni deja usar la de otro
+✔ turno de avisos: uno a la vez, caduca solo y no lo suelta quien no lo tiene
+✔ vehículos: la fecha del último cambio la pone el servidor
+✔ la migración de la auditoría se puede repetir sin perder datos
+✔ avisa a quien toca, retira suscripciones caducadas y no da por avisado a quien no lo recibió
+✔ un dispositivo recién registrado no se borra porque el servicio de avisos aún no lo conozca
+✔ muchas alertas sin dispositivo no tapan las que sí hay que avisar
+✔ dos ejecuciones a la vez no mandan el mismo aviso dos veces, y un turno abandonado no los para para siempre
+✔ permisos EXECUTE de todas las funciones de public
+✔ todas las tablas tienen RLS y anon no puede escribir en ninguna
+✔ las funciones del servidor rechazan a visitantes y usuarios
+✔ lo que se cree en el futuro nace cerrado
+✔ un usuario no ve, modifica ni borra datos de otro
+✔ nadie se hace premium ni cambia precios desde el navegador
+✔ inyección SQL: los parámetros se tratan como datos
+✔ opiniones: límite diario que no se reinicia al borrar ni falseando la fecha
+✔ opiniones: una por persona, sin enlaces y con nota válida
+✔ opiniones: con 3 reportes se oculta y no se puede republicar borrándola
+✔ opiniones públicas: sin correo ni identificador del autor
+✔ límites de cuenta gratuita, también reactivando alertas
+✔ push: solo servicios de navegadores (SSRF) y traspaso con las claves
+✔ consumo real con repostajes parciales y gasto mensual en hora española
+✔ importación: duplicados, precios que cambian, historial y datos antiguos
+✔ así fallaba antes: con lotes sueltos, un corte deja precios mezclados
+✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
+✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
+✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
+✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
+✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
+✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
+  ✔ petición de más de 30 s (con los tiempos reales): nada empieza hasta que la anterior ha terminado
+  ✔ dos guardados seguidos, y guardar y quitar a la vez
+  ✔ alta de alerta que se corta y llega tarde: ni se duplica ni vuelve si se ha quitado
+  ✔ dos cambios de nombre con el primero retrasado: gana el último
+  ✔ cambio de cuenta con una sincronización en marcha: nada pasa de una a otra y lo pendiente espera a su dueña
+  ✔ salir con una subida en marcha: termina, no se pierde nada y el dispositivo queda limpio
+  ✔ borrar la cuenta con una subida en marcha: no queda nada aquí ni allí
+  ✔ borrar la cuenta y perder la respuesta: se comprueba si de verdad se ha borrado
+  ✔ fallos seguidos y vuelta: se reintenta sin duplicar
+  ✔ dos pestañas sincronizando a la vez no escriben a la vez ni duplican
+  ✔ quitar algo antes de que cargue la librería de cuentas (o sin conexión): no reaparece
+  ✔ salir sin poder cargar la librería avisa de lo que se perdería
+  ✔ editar el vehículo mientras se sincroniza, o si el servidor lo rechaza, no pierde el cambio
+  ✔ salir no deja preferencias ni datos para la siguiente cuenta
+  ✔ ninguna escritura lleva la identidad de otra cuenta
+✔ cola de sincronización
+  ✔ registro: valida, exige aceptar la privacidad, pide confirmar el correo y rechaza repetidos
+  ✔ entrar, seguir dentro al recargar, y salir
+  ✔ recuperar la contraseña: pide el enlace, lo abre, cambia la clave y la vieja deja de valer
+  ✔ un enlace caducado se explica
+  ✔ salir con datos que no se han podido subir avisa antes de borrarlos
+✔ cuentas
+✔ todos los enlaces y archivos locales existen
+✔ identificadores únicos, etiquetas con su campo e ids que usa el código
+✔ SEO: título, descripción, canónica, sitemap y páginas privadas fuera del índice
+✔ el menú, la portada y el README cuentan los mismos 10 apartados
+✔ contraste de los textos (WCAG AA, 4,5:1) en claro y oscuro
+✔ el service worker guarda archivos que existen y no toca los precios
+✔ la guía de Supabase coincide con los archivos: todas las migraciones, en orden, y todos los secretos
+✔ sin el secreto correcto no hace nada
+✔ comprobar el secreto (lo usa programar_importacion.sql) no importa nada
+✔ importa precios, descarta coordenadas imposibles y admite repetidas
+✔ respuestas malas (caída, incompleta, sin fecha, antigua) no tocan los precios y quedan registradas
+✔ se recupera en la siguiente ejecución y guarda el historial
+✔ fallo a mitad (cualquier lote, la publicación, base caída): siguen los precios anteriores y la siguiente se recupera
+✔ fechas del Ministerio imposibles o futuras no se importan
+✔ una respuesta con fichas raras no tira la importación, y una fecha del año 26 no pasa por buena
+✔ se publica pero la respuesta se pierde: se da por buena y sin error en el registro
+✔ tres ejecuciones a la vez: acaban bien y los precios son de una sola lista
+✔ el guion de Supabase pasa contra el simulador, lo dice, y no deja usuarios
+✔ sin credenciales no se da por aprobado: sale como omitido
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ combustibles que no están en el catálogo: se rechaza todo y se dice cuál
+✔ precios nulos, que no son números o fuera de rango: se rechaza todo y se dice cuál
+✔ fichas sin identificador, sin coordenadas o sin lista de precios: se rechaza todo
+✔ un combustible repetido dentro de la misma ficha no cuadra con lo anunciado
+✔ un fallo ya empezada la escritura (en cualquiera de sus pasos) deja los precios, el historial y las fichas como estaban
+✔ llega exactamente lo anunciado: se publica, y cada precio es el recibido
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+✔ informe: solo es aprobado lo que ha terminado, sin fallos y sin omitidas
+✔ RESULTADOS.md: cada fila dice lo mismo que su detalle
+✔ avisos: distingue entre Google, la red y el navegador
+✔ service worker: una bajada nueva vuelve a sonar; el mismo aviso repetido, no; y solo se abren páginas de LitroGo
+✔ con valores mal puestos no se toca nada: ni las extensiones, ni la función
+✔ si el secreto no es el de la función, o la función no responde bien, no se programa y se dice por qué
+✔ primera instalación y segunda ejecución: cambia los datos, no duplica, quita las repetidas y reactiva
+  ✔ quitar un coche conserva sus repostajes en la cuenta y en los dos dispositivos
+  ✔ reportar una opinión desde la página, con uno de los motivos que admite la base
+  ✔ una opinión oculta por moderación no se anuncia como pública al volver a escribirla
+  ✔ lo que el formulario de repostajes acepta, la cuenta también
+  ✔ guardar varias cosas seguidas no las sube dos veces ni da avisos falsos
+  ✔ borrar un repostaje mientras se está subiendo no lo resucita
+  ✔ salir no deja en el dispositivo ninguna gasolinera ni marca de la cuenta
+  ✔ «Borrar mis datos» cierra la sesión de verdad aunque quede algo sin subir
+  ✔ una respuesta más vieja que la guardada no la sustituye
+  ✔ el historial propio no apunta como de hoy un precio de otro día
+✔ revisión
+✔ sin código en línea y con política de contenido en todas las páginas
+✔ no hay secretos en los archivos ni en el historial de git
+✔ privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos
+✔ la función del servidor y la web usan versiones fijas
+✔ js/config.js solo lleva claves públicas
+✔ las librerías externas llevan la firma del archivo exacto que se ha probado
+✔ los flujos de GitHub: solo lectura, acciones fijadas y sin secretos en los de los PR
+  ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
+  ✔ repetir la sincronización no duplica nada
+  ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
+  ✔ con el servidor caído no se pierde nada y se sube al volver
+  ✔ pasado el límite gratuito avisa y conserva lo local
+  ✔ otra cuenta no ve nada de Ana
+  ✔ opinión: Ana publica, Beto la ve y la reporta, Ana la borra
+  ✔ salir limpia el dispositivo
+  ✔ borrar la cuenta exige la contraseña y no deja rastro
+✔ cuenta, sincronización entre dispositivos, sin conexión, aislamiento, opiniones y borrado
+✔ una ejecución de más de diez minutos conserva el turno porque lo renueva; las demás, cada minuto, no pueden entrar
+✔ dos ejecuciones durante más de diez minutos: la primera se queda congelada, pierde el turno y al despertar se para
+✔ así fallaba antes: el turno de diez minutos se acababa y las dos mandaban los mismos
+✔ si el proceso se detiene con el turno casi acabado, no empieza envíos nuevos y lo no enviado queda pendiente
+✔ interrumpida a mitad del envío: no se repite lo que pudo salir y la siguiente manda el resto
+✔ Google no contesta a tiempo: no se repite; un rechazo seguro deja la alerta como estaba y se reintenta
+✔ se cambia, pausa o borra la alerta mientras espera su turno: ya no sale
+✔ un error o una excepción en cualquier paso suelta el turno
+✔ solo el dueño renueva, reserva, cierra o suelta; un turno caducado está perdido aunque nadie lo haya cogido
+✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
+✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
+✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
+✔ hora del Ministerio: invierno, verano y textos raros
+✔ antigüedad de los datos
+✔ listado: respuestas incompletas, duplicados y coordenadas imposibles
+✔ provincias que toca una búsqueda
+✔ coste real: una más barata pero lejos puede salir más cara
+✔ calculadora de ahorro
+✔ horarios publicados
+✔ tendencia: solo con datos suficientes y sin inventar
+✔ alertas: avisan una vez, repiten si baja más o a la semana
+✔ marcas, oportunidad y mediana
+✔ repostajes: consumo real con parciales y ahorro solo donde hay media
+✔ día local, no UTC
+✔ fechas imposibles y cambios de hora
+✔ fecha futura: no se acepta
+✔ horario con la hora de la gasolinera: Canarias va una hora por detrás
+✔ la función del servidor entiende las fechas igual que la web
+✔ un identificador que no sea un número se descarta: va dentro del HTML
+  ✔ móvil 360: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ tableta 820: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ ordenador 1440: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ buscador: orden por precio, cercanía y coste real; filtros; mapa con precios; sin XSS
+  ✔ buscador: solo descarga las provincias necesarias, una vez cada una
+  ✔ buscador: dirección inexistente, sugerencias con teclado y fuera de España
+  ✔ caída del Ministerio: lo dice, se recupera y nunca da por actuales precios viejos
+  ✔ respuesta incompleta del Ministerio: no se usa
+  ✔ sin rutas ni mapa vectorial: línea recta y la lista funciona
+  ✔ ubicación permitida, bloqueada y rechazada
+  ✔ radar: sigue el movimiento y se para
+  ✔ comparador: 4 como máximo, coste con y sin viaje, y vaciar
+  ✔ calculadora: elige la de menor coste real y las cuentas cuadran
+  ✔ historial: evolución, tendencia con fuente, y marcas de España solo al pedirlas
+  ✔ favoritos: precio de ahora, cerradas y Ministerio caído
+  ✔ alertas: objetivo, cualquier bajada, aviso único y borrar
+  ✔ repostajes: validación, media oficial, consumo, CSV y borrar
+  ✔ cuenta: vehículos, preferencias, descarga, borrado y servidor caído bien explicado
+  ✔ opiniones: ficha con horario; con el servidor caído no se finge que se publica
+  ✔ inicio: oportunidad con cifras y fecha; formulario; menú con teclado; enlaces antiguos
+  ✔ sin conexión: la web abre con el service worker y conserva la fecha de los precios
+  ✔ rendimiento: resultados en menos de 3 s y poco peso propio
+  ✔ una provincia vecina caída: se ven las demás y se avisa de que falta
+  ✔ el Ministerio se queda colgado: a los 8 s se enseña lo guardado, con aviso
+  ✔ el Ministerio contesta con precios viejos, sin fecha válida o del futuro
+  ✔ las de venta restringida se marcan y no cuentan como la más barata
+  ✔ sin acceso externo inesperado: solo los servicios declarados
+  ✔ dirección que no existe en /LitroGo/: la página 404 sale con su aspecto y sus enlaces
+  ✔ calculadora sin rutas: el desvío usa la distancia estimada por carretera, no la línea recta
+  ✔ después de publicar una versión nueva, la siguiente visita ya la usa entera
+  ✔ sin conexión: se abre también una página que nunca se había visitado
+  ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
+  ✔ el campo de dirección marca el foco
+✔ web
+ℹ pass 192
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:tipos
+
+```
+SALIDA 0
+```
+
+### npm run test:postgres (PostgreSQL 15)
+
+```
+✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
+✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
+✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
+✔ una estación repetida: la web se queda con la primera, como el servidor
+✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
+✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
+✔ una importación abandonada queda apuntada en el registro y se limpia sola
+✔ alertas: marcarlas como cumplidas no permite guardar infinitas
+✔ alertas: el alta lleva su identificador, y repetirla no la duplica ni deja usar la de otro
+✔ turno de avisos: uno a la vez, caduca solo y no lo suelta quien no lo tiene
+✔ vehículos: la fecha del último cambio la pone el servidor
+✔ la migración de la auditoría se puede repetir sin perder datos
+✔ permisos EXECUTE de todas las funciones de public
+✔ todas las tablas tienen RLS y anon no puede escribir en ninguna
+✔ las funciones del servidor rechazan a visitantes y usuarios
+✔ lo que se cree en el futuro nace cerrado
+✔ un usuario no ve, modifica ni borra datos de otro
+✔ nadie se hace premium ni cambia precios desde el navegador
+✔ inyección SQL: los parámetros se tratan como datos
+✔ opiniones: límite diario que no se reinicia al borrar ni falseando la fecha
+✔ opiniones: una por persona, sin enlaces y con nota válida
+✔ opiniones: con 3 reportes se oculta y no se puede republicar borrándola
+✔ opiniones públicas: sin correo ni identificador del autor
+✔ límites de cuenta gratuita, también reactivando alertas
+✔ push: solo servicios de navegadores (SSRF) y traspaso con las claves
+✔ consumo real con repostajes parciales y gasto mensual en hora española
+✔ importación: duplicados, precios que cambian, historial y datos antiguos
+✔ así fallaba antes: con lotes sueltos, un corte deja precios mezclados
+✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
+✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
+✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
+✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
+✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
+✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ combustibles que no están en el catálogo: se rechaza todo y se dice cuál
+✔ precios nulos, que no son números o fuera de rango: se rechaza todo y se dice cuál
+✔ fichas sin identificador, sin coordenadas o sin lista de precios: se rechaza todo
+✔ un combustible repetido dentro de la misma ficha no cuadra con lo anunciado
+✔ un fallo ya empezada la escritura (en cualquiera de sus pasos) deja los precios, el historial y las fichas como estaban
+✔ llega exactamente lo anunciado: se publica, y cada precio es el recibido
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+✔ dos a la vez, primero la nueva: la vieja espera y se rechaza
+✔ dos a la vez, primero la vieja: gana la nueva
+✔ la misma importación publicada dos veces a la vez: una sola vale
+✔ la conexión se corta a mitad de publicar: precios intactos y se puede repetir
+✔ no se publica con un lote a medio llegar
+✔ doce importaciones en carrera y desordenadas: queda la más reciente, entera
+✔ límites de cuenta con peticiones simultáneas
+✔ tope de repostajes con peticiones simultáneas (antes se podía saltar)
+✔ tres reportes simultáneos ocultan la opinión (antes podía seguir publicada)
+✔ el turno de avisos lo coge una sola de muchas ejecuciones simultáneas
+✔ dos ejecuciones reservan a la vez: solo la dueña del turno, y ningún aviso se reserva dos veces
+✔ un turno que caduca mientras la consulta espera un bloqueo se da por perdido
+✔ una ejecución de más de diez minutos conserva el turno porque lo renueva; las demás, cada minuto, no pueden entrar
+✔ dos ejecuciones durante más de diez minutos: la primera se queda congelada, pierde el turno y al despertar se para
+✔ así fallaba antes: el turno de diez minutos se acababa y las dos mandaban los mismos
+✔ si el proceso se detiene con el turno casi acabado, no empieza envíos nuevos y lo no enviado queda pendiente
+✔ interrumpida a mitad del envío: no se repite lo que pudo salir y la siguiente manda el resto
+✔ Google no contesta a tiempo: no se repite; un rechazo seguro deja la alerta como estaba y se reintenta
+✔ se cambia, pausa o borra la alerta mientras espera su turno: ya no sale
+✔ un error o una excepción en cualquier paso suelta el turno
+✔ solo el dueño renueva, reserva, cierra o suelta; un turno caducado está perdido aunque nadie lo haya cogido
+✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
+✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
+✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
+ℹ pass 77
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:postgres (PostgreSQL 17)
+
+```
+✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
+✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
+✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
+✔ una estación repetida: la web se queda con la primera, como el servidor
+✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
+✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
+✔ una importación abandonada queda apuntada en el registro y se limpia sola
+✔ alertas: marcarlas como cumplidas no permite guardar infinitas
+✔ alertas: el alta lleva su identificador, y repetirla no la duplica ni deja usar la de otro
+✔ turno de avisos: uno a la vez, caduca solo y no lo suelta quien no lo tiene
+✔ vehículos: la fecha del último cambio la pone el servidor
+✔ la migración de la auditoría se puede repetir sin perder datos
+✔ permisos EXECUTE de todas las funciones de public
+✔ todas las tablas tienen RLS y anon no puede escribir en ninguna
+✔ las funciones del servidor rechazan a visitantes y usuarios
+✔ lo que se cree en el futuro nace cerrado
+✔ un usuario no ve, modifica ni borra datos de otro
+✔ nadie se hace premium ni cambia precios desde el navegador
+✔ inyección SQL: los parámetros se tratan como datos
+✔ opiniones: límite diario que no se reinicia al borrar ni falseando la fecha
+✔ opiniones: una por persona, sin enlaces y con nota válida
+✔ opiniones: con 3 reportes se oculta y no se puede republicar borrándola
+✔ opiniones públicas: sin correo ni identificador del autor
+✔ límites de cuenta gratuita, también reactivando alertas
+✔ push: solo servicios de navegadores (SSRF) y traspaso con las claves
+✔ consumo real con repostajes parciales y gasto mensual en hora española
+✔ importación: duplicados, precios que cambian, historial y datos antiguos
+✔ así fallaba antes: con lotes sueltos, un corte deja precios mezclados
+✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
+✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
+✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
+✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
+✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
+✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ combustibles que no están en el catálogo: se rechaza todo y se dice cuál
+✔ precios nulos, que no son números o fuera de rango: se rechaza todo y se dice cuál
+✔ fichas sin identificador, sin coordenadas o sin lista de precios: se rechaza todo
+✔ un combustible repetido dentro de la misma ficha no cuadra con lo anunciado
+✔ un fallo ya empezada la escritura (en cualquiera de sus pasos) deja los precios, el historial y las fichas como estaban
+✔ llega exactamente lo anunciado: se publica, y cada precio es el recibido
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+✔ dos a la vez, primero la nueva: la vieja espera y se rechaza
+✔ dos a la vez, primero la vieja: gana la nueva
+✔ la misma importación publicada dos veces a la vez: una sola vale
+✔ la conexión se corta a mitad de publicar: precios intactos y se puede repetir
+✔ no se publica con un lote a medio llegar
+✔ doce importaciones en carrera y desordenadas: queda la más reciente, entera
+✔ límites de cuenta con peticiones simultáneas
+✔ tope de repostajes con peticiones simultáneas (antes se podía saltar)
+✔ tres reportes simultáneos ocultan la opinión (antes podía seguir publicada)
+✔ el turno de avisos lo coge una sola de muchas ejecuciones simultáneas
+✔ dos ejecuciones reservan a la vez: solo la dueña del turno, y ningún aviso se reserva dos veces
+✔ un turno que caduca mientras la consulta espera un bloqueo se da por perdido
+✔ una ejecución de más de diez minutos conserva el turno porque lo renueva; las demás, cada minuto, no pueden entrar
+✔ dos ejecuciones durante más de diez minutos: la primera se queda congelada, pierde el turno y al despertar se para
+✔ así fallaba antes: el turno de diez minutos se acababa y las dos mandaban los mismos
+✔ si el proceso se detiene con el turno casi acabado, no empieza envíos nuevos y lo no enviado queda pendiente
+✔ interrumpida a mitad del envío: no se repite lo que pudo salir y la siguiente manda el resto
+✔ Google no contesta a tiempo: no se repite; un rechazo seguro deja la alerta como estaba y se reintenta
+✔ se cambia, pausa o borra la alerta mientras espera su turno: ya no sale
+✔ un error o una excepción en cualquier paso suelta el turno
+✔ solo el dueño renueva, reserva, cierra o suelta; un turno caducado está perdido aunque nadie lo haya cogido
+✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
+✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
+✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
+ℹ pass 77
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:postgres (PostgreSQL 18)
+
+```
+✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
+✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
+✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
+✔ una estación repetida: la web se queda con la primera, como el servidor
+✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
+✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
+✔ una importación abandonada queda apuntada en el registro y se limpia sola
+✔ alertas: marcarlas como cumplidas no permite guardar infinitas
+✔ alertas: el alta lleva su identificador, y repetirla no la duplica ni deja usar la de otro
+✔ turno de avisos: uno a la vez, caduca solo y no lo suelta quien no lo tiene
+✔ vehículos: la fecha del último cambio la pone el servidor
+✔ la migración de la auditoría se puede repetir sin perder datos
+✔ permisos EXECUTE de todas las funciones de public
+✔ todas las tablas tienen RLS y anon no puede escribir en ninguna
+✔ las funciones del servidor rechazan a visitantes y usuarios
+✔ lo que se cree en el futuro nace cerrado
+✔ un usuario no ve, modifica ni borra datos de otro
+✔ nadie se hace premium ni cambia precios desde el navegador
+✔ inyección SQL: los parámetros se tratan como datos
+✔ opiniones: límite diario que no se reinicia al borrar ni falseando la fecha
+✔ opiniones: una por persona, sin enlaces y con nota válida
+✔ opiniones: con 3 reportes se oculta y no se puede republicar borrándola
+✔ opiniones públicas: sin correo ni identificador del autor
+✔ límites de cuenta gratuita, también reactivando alertas
+✔ push: solo servicios de navegadores (SSRF) y traspaso con las claves
+✔ consumo real con repostajes parciales y gasto mensual en hora española
+✔ importación: duplicados, precios que cambian, historial y datos antiguos
+✔ así fallaba antes: con lotes sueltos, un corte deja precios mezclados
+✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
+✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
+✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
+✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
+✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
+✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ combustibles que no están en el catálogo: se rechaza todo y se dice cuál
+✔ precios nulos, que no son números o fuera de rango: se rechaza todo y se dice cuál
+✔ fichas sin identificador, sin coordenadas o sin lista de precios: se rechaza todo
+✔ un combustible repetido dentro de la misma ficha no cuadra con lo anunciado
+✔ un fallo ya empezada la escritura (en cualquiera de sus pasos) deja los precios, el historial y las fichas como estaban
+✔ llega exactamente lo anunciado: se publica, y cada precio es el recibido
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+✔ dos a la vez, primero la nueva: la vieja espera y se rechaza
+✔ dos a la vez, primero la vieja: gana la nueva
+✔ la misma importación publicada dos veces a la vez: una sola vale
+✔ la conexión se corta a mitad de publicar: precios intactos y se puede repetir
+✔ no se publica con un lote a medio llegar
+✔ doce importaciones en carrera y desordenadas: queda la más reciente, entera
+✔ límites de cuenta con peticiones simultáneas
+✔ tope de repostajes con peticiones simultáneas (antes se podía saltar)
+✔ tres reportes simultáneos ocultan la opinión (antes podía seguir publicada)
+✔ el turno de avisos lo coge una sola de muchas ejecuciones simultáneas
+✔ dos ejecuciones reservan a la vez: solo la dueña del turno, y ningún aviso se reserva dos veces
+✔ un turno que caduca mientras la consulta espera un bloqueo se da por perdido
+✔ una ejecución de más de diez minutos conserva el turno porque lo renueva; las demás, cada minuto, no pueden entrar
+✔ dos ejecuciones durante más de diez minutos: la primera se queda congelada, pierde el turno y al despertar se para
+✔ así fallaba antes: el turno de diez minutos se acababa y las dos mandaban los mismos
+✔ si el proceso se detiene con el turno casi acabado, no empieza envíos nuevos y lo no enviado queda pendiente
+✔ interrumpida a mitad del envío: no se repite lo que pudo salir y la siguiente manda el resto
+✔ Google no contesta a tiempo: no se repite; un rechazo seguro deja la alerta como estaba y se reintenta
+✔ se cambia, pausa o borra la alerta mientras espera su turno: ya no sale
+✔ un error o una excepción en cualquier paso suelta el turno
+✔ solo el dueño renueva, reserva, cierra o suelta; un turno caducado está perdido aunque nadie lo haya cogido
+✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
+✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
+✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
+ℹ pass 77
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm audit
+
+```
+found 0 vulnerabilities
+SALIDA 0
+```
+
+### RELOJ=2026-10-25T00:30:00Z npm run test:web
+
+```
+  ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
+  ✔ repetir la sincronización no duplica nada
+  ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
+  ✔ con el servidor caído no se pierde nada y se sube al volver
+  ✔ pasado el límite gratuito avisa y conserva lo local
+  ✔ otra cuenta no ve nada de Ana
+  ✔ opinión: Ana publica, Beto la ve y la reporta, Ana la borra
+  ✔ salir limpia el dispositivo
+  ✔ borrar la cuenta exige la contraseña y no deja rastro
+✔ cuenta, sincronización entre dispositivos, sin conexión, aislamiento, opiniones y borrado
+  ✔ móvil 360: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ tableta 820: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ ordenador 1440: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ buscador: orden por precio, cercanía y coste real; filtros; mapa con precios; sin XSS
+  ✔ buscador: solo descarga las provincias necesarias, una vez cada una
+  ✔ buscador: dirección inexistente, sugerencias con teclado y fuera de España
+  ✔ caída del Ministerio: lo dice, se recupera y nunca da por actuales precios viejos
+  ✔ respuesta incompleta del Ministerio: no se usa
+  ✔ sin rutas ni mapa vectorial: línea recta y la lista funciona
+  ✔ ubicación permitida, bloqueada y rechazada
+  ✔ radar: sigue el movimiento y se para
+  ✔ comparador: 4 como máximo, coste con y sin viaje, y vaciar
+  ✔ calculadora: elige la de menor coste real y las cuentas cuadran
+  ✔ historial: evolución, tendencia con fuente, y marcas de España solo al pedirlas
+  ✔ favoritos: precio de ahora, cerradas y Ministerio caído
+  ✔ alertas: objetivo, cualquier bajada, aviso único y borrar
+  ✔ repostajes: validación, media oficial, consumo, CSV y borrar
+  ✔ cuenta: vehículos, preferencias, descarga, borrado y servidor caído bien explicado
+  ✔ opiniones: ficha con horario; con el servidor caído no se finge que se publica
+  ✔ inicio: oportunidad con cifras y fecha; formulario; menú con teclado; enlaces antiguos
+  ✔ sin conexión: la web abre con el service worker y conserva la fecha de los precios
+  ✔ rendimiento: resultados en menos de 3 s y poco peso propio
+  ✔ una provincia vecina caída: se ven las demás y se avisa de que falta
+  ✔ el Ministerio se queda colgado: a los 8 s se enseña lo guardado, con aviso
+  ✔ el Ministerio contesta con precios viejos, sin fecha válida o del futuro
+  ✔ las de venta restringida se marcan y no cuentan como la más barata
+  ✔ sin acceso externo inesperado: solo los servicios declarados
+  ✔ dirección que no existe en /LitroGo/: la página 404 sale con su aspecto y sus enlaces
+  ✔ calculadora sin rutas: el desvío usa la distancia estimada por carretera, no la línea recta
+  ✔ después de publicar una versión nueva, la siguiente visita ya la usa entera
+  ✔ sin conexión: se abre también una página que nunca se había visitado
+  ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
+  ✔ el campo de dirección marca el foco
+✔ web
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### RELOJ=2026-03-29T01:00:30Z npm run test:web
+
+```
+  ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
+  ✔ repetir la sincronización no duplica nada
+  ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
+  ✔ con el servidor caído no se pierde nada y se sube al volver
+  ✔ pasado el límite gratuito avisa y conserva lo local
+  ✔ otra cuenta no ve nada de Ana
+  ✔ opinión: Ana publica, Beto la ve y la reporta, Ana la borra
+  ✔ salir limpia el dispositivo
+  ✔ borrar la cuenta exige la contraseña y no deja rastro
+✔ cuenta, sincronización entre dispositivos, sin conexión, aislamiento, opiniones y borrado
+  ✔ móvil 360: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ tableta 820: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ ordenador 1440: las 11 páginas cargan sin errores ni desbordarse, en claro y oscuro
+  ✔ buscador: orden por precio, cercanía y coste real; filtros; mapa con precios; sin XSS
+  ✔ buscador: solo descarga las provincias necesarias, una vez cada una
+  ✔ buscador: dirección inexistente, sugerencias con teclado y fuera de España
+  ✔ caída del Ministerio: lo dice, se recupera y nunca da por actuales precios viejos
+  ✔ respuesta incompleta del Ministerio: no se usa
+  ✔ sin rutas ni mapa vectorial: línea recta y la lista funciona
+  ✔ ubicación permitida, bloqueada y rechazada
+  ✔ radar: sigue el movimiento y se para
+  ✔ comparador: 4 como máximo, coste con y sin viaje, y vaciar
+  ✔ calculadora: elige la de menor coste real y las cuentas cuadran
+  ✔ historial: evolución, tendencia con fuente, y marcas de España solo al pedirlas
+  ✔ favoritos: precio de ahora, cerradas y Ministerio caído
+  ✔ alertas: objetivo, cualquier bajada, aviso único y borrar
+  ✔ repostajes: validación, media oficial, consumo, CSV y borrar
+  ✔ cuenta: vehículos, preferencias, descarga, borrado y servidor caído bien explicado
+  ✔ opiniones: ficha con horario; con el servidor caído no se finge que se publica
+  ✔ inicio: oportunidad con cifras y fecha; formulario; menú con teclado; enlaces antiguos
+  ✔ sin conexión: la web abre con el service worker y conserva la fecha de los precios
+  ✔ rendimiento: resultados en menos de 3 s y poco peso propio
+  ✔ una provincia vecina caída: se ven las demás y se avisa de que falta
+  ✔ el Ministerio se queda colgado: a los 8 s se enseña lo guardado, con aviso
+  ✔ el Ministerio contesta con precios viejos, sin fecha válida o del futuro
+  ✔ las de venta restringida se marcan y no cuentan como la más barata
+  ✔ sin acceso externo inesperado: solo los servicios declarados
+  ✔ dirección que no existe en /LitroGo/: la página 404 sale con su aspecto y sus enlaces
+  ✔ calculadora sin rutas: el desvío usa la distancia estimada por carretera, no la línea recta
+  ✔ después de publicar una versión nueva, la siguiente visita ya la usa entera
+  ✔ sin conexión: se abre también una página que nunca se había visitado
+  ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
+  ✔ el campo de dirección marca el foco
+✔ web
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:api
+
+```
+✔ listado completo: tamaño, fecha, sin duplicados y precios razonables
+✔ provincia e histórico por municipio y combustible
+✔ direcciones y rutas
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:importacion
+
+```
+   {"ok":true,"fecha":"2026-12-29T23:11:30.000Z","descartadas":1,"cambios":39226,"precios":39226,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":9475}
+✔ la función descarga del Ministerio de verdad y publica todas las gasolineras
+✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y un fallo a medias
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:push
+
+```
+✔ 1. Chrome se registra en Google y LitroGo guarda la suscripción
+   aviso recibido: Bajada de precio | REPSOL: 1,450 €/L (tu objetivo: 1,500 €/L)
+✔ 2. se cumple la alerta y el aviso llega de verdad a Chrome
+✔ 3. el navegador se da de baja sin avisar: Google la da por caducada y se borra
+✔ 4. LitroGo se vuelve a registrar y el aviso llega a la suscripción nueva
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### PUBLICADA=http://localhost… npm run test:publicada
+
+```
+✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
+✔ la versión publicada es la de esta carpeta
+   móvil: Precios oficiales del 30/12/2026 0:12
+  ✔ móvil: las páginas abren sin errores y el buscador da precios reales
+   tableta: Precios oficiales del 30/12/2026 0:12
+  ✔ tableta: las páginas abren sin errores y el buscador da precios reales
+   ordenador: Precios oficiales del 30/12/2026 0:12
+  ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
+✔ en Chrome
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:publicada
+
+```
+✖ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
+﹣ la versión publicada es la de esta carpeta # PUBLICADA OTRA VERSIÓN: difieren js/comun.js, js/principal.js, js/nube.js, js/herramientas.js, sw.js, css/estilos.css. Estas pruebas valen para la publicada, no para esta carpeta
+  ✖ móvil: las páginas abren sin errores y el buscador da precios reales
+  ✖ tableta: las páginas abren sin errores y el buscador da precios reales
+  ✖ ordenador: las páginas abren sin errores y el buscador da precios reales
+✖ en Chrome
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 1
+✖ móvil: las páginas abren sin errores y el buscador da precios reales
+✖ tableta: las páginas abren sin errores y el buscador da precios reales
+✖ ordenador: las páginas abren sin errores y el buscador da precios reales
+SALIDA 1
+```
+
+### npm run test:extensiones
+
+```
+﹣ las migraciones se aplican en la base de Supabase con el rol postgres, que no es superusuario, y se pueden repetir # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
+﹣ valores mal puestos: no cambia nada, ni activa las extensiones # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
+﹣ primera instalación con un secreto que no es el de la función: no programa ni guarda nada # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
+﹣ primera instalación buena y segunda ejecución: una sola programación, y Vault con los valores # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
+﹣ pg_cron lanza la importación de verdad, a su hora, y los precios se publican # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 5
+SALIDA 0
+```
+
+### npm run test:supabase
+
+```
+﹣ están aplicadas todas las migraciones, en su última versión # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ quitar un vehículo conserva sus repostajes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ los precios publicados son todos de la misma importación y recientes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ un visitante no lee datos privados ni usa funciones del servidor; un usuario tampoco # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ cada usuario solo ve, cambia y borra lo suyo # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ exportar trae solo lo propio y borrar la cuenta lo borra todo # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 6
+SALIDA 0
+```
 <!-- fin -->
 
 ## Fallos corregidos en la fase 5
