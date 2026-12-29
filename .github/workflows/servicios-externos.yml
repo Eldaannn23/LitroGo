@@ -47,6 +47,12 @@ jobs:
       - run: npm run ${{ matrix.orden }} 2>&1 | tee salida.txt
       - if: always()
         run: .github/resumen.sh "${{ matrix.nombre }}" salida.txt
+      - name: ¿Se llega al Ministerio desde aquí?
+        if: failure() && matrix.orden != 'test:push'
+        run: |
+          for h in energia.serviciosmin.gob.es sedeaplicaciones.minetur.gob.es; do
+            curl -4 -sS -o /dev/null --max-time 20 -w "$h: HTTP %{http_code} en %{time_total} s\n" "https://$h/ServiciosRESTCarburantes/PreciosCarburantes/Listados/Provincias/" || echo "$h: no responde"
+          done 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Mira la web ya publicada, que es la de main: en un PR no diría nada del cambio
   publicada:

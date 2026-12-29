@@ -10,7 +10,9 @@ let base, sb, fn, j; const vivo = setInterval(() => {}, 1000); // con PG_PRUEBAS
 const env = { MIN_ESTACIONES: "8000", LOTE: "2000" };
 const uno = async (q) => (await base.admin(q)).rows[0];
 const foto = () => uno("select md5(string_agg(gasolinera_id || combustible_id || precio::text || fecha_ministerio::text, ',' order by gasolinera_id, combustible_id)) h, count(*)::int n, count(distinct fecha_ministerio)::int fechas from precios_actuales");
-before(async () => { base = await crearBase(); sb = await crearServidor(base); j = await (await fetch(URL_, { signal: AbortSignal.timeout(60000) })).json(); });
+before(async () => { base = await crearBase(); sb = await crearServidor(base); 
+  // sin la lista real no hay nada que comprobar: es un fallo de la prueba, y dice de quién es
+  try { j = await (await fetch(URL_, { signal: AbortSignal.timeout(60000) })).json(); } catch (e) { throw new Error(`NO COMPROBADA: el Ministerio no responde desde este equipo (${e.cause?.code || e.message}). No dice nada del código de LitroGo.`); } });
 after(() => { clearInterval(vivo); fn?.cerrar(); sb?.cerrar(); });
 
 test("la función descarga del Ministerio de verdad y publica todas las gasolineras", async () => {

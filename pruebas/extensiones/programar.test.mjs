@@ -16,7 +16,7 @@ let b, sb, fn; const vivo = setInterval(() => {}, 1000);
 const uno = async (q, p) => (await b.admin(q, p)).rows[0], filas = async (q) => (await b.admin(q)).rows;
 /** El guion tal cual, con los valores puestos. Solo se cambia la forma de la dirección, porque aquí la función está en este equipo. */
 const correr = async (secreto, url = `http://127.0.0.1:${PUERTO}`, local = true) => {
-  let sql = leer("programar_importacion.sql"); const forma = "'^https://[a-z0-9-]+\\.supabase\\.co$'"; assert.ok(sql.includes(forma)); if (local) sql = sql.replace(forma, "'^http://127\\.0\\.0\\.1:\\d+$'");
+  let sql = leer("programar_importacion.sql"); const forma = "'^https://[a-z0-9-]+\\.supabase\\.co$'"; assert.ok(sql.includes(forma)); if (local) sql = sql.replace(forma, () => "'^http://127\\.0\\.0\\.1:\\d+$'");
   sql = sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=';)/, url).replace(/'CAMBIA-ESTE-SECRETO'(?=;)/, `'${secreto}'`);
   try { return await b.pg.exec(sql); } catch (e) { await b.pg.exec("rollback").catch(() => {}); throw e; }
 };
