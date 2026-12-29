@@ -84,3 +84,18 @@ test("tres reportes simultáneos ocultan la opinión (antes podía seguir public
 test("el turno de avisos lo coge una sola de muchas ejecuciones simultáneas", { skip }, async () => {
   const b = await crearBase(), c = await conexiones(b, 8), r = await Promise.all(c.map((x) => x.servidor("select tomar_turno('avisos', 60) t"))); assert.equal(r.filter((x) => x.rows[0].t).length, 1);
 });
+test("dos ejecuciones reservan a la vez: solo la dueña del turno, y ningún aviso se reserva dos veces", { skip }, async () => {
+  const b = await crearBase(), c = await conexiones(b, 6), u = await b.usuario("a@prueba.test"); await b.importar(lista(2, 1.4));
+  await b.admin("insert into alertas (usuario_id, tipo, gasolinera_id, combustible_id, precio_objetivo) values ($1, 'gasolinera', '1', 'g95', 1.5)", [u]); const id = (await b.admin("select id from alertas")).rows[0].id, pedir = JSON.stringify([{ alerta_id: id, precio: 1.4 }]);
+  const viejo = (await b.servidor("select tomar_turno('avisos', 60) t")).rows[0].t; await b.admin("update turnos set hasta = clock_timestamp() - interval '1 second'");
+  // el turno acaba de caducar: a la vez lo renueva y reserva quien lo tenía (tres veces) y lo piden otros tres
+  const r = await Promise.allSettled(c.map((x, i) => (i % 2 ? x.servidor("select tomar_turno('avisos', 60) r") : x.servidor("select reservar_avisos($1, $2, 60) r", [viejo, pedir]))));
+  assert.ok(r.every((y, i) => (i % 2 ? y.status === "fulfilled" : /TURNO_PERDIDO/.test(y.reason?.message)))); const nuevos = r.filter((y) => y.value?.rows[0].r); assert.equal(nuevos.length, 1);
+  assert.equal((await b.admin("select count(*)::int n from avisos_en_curso")).rows[0].n, 0); assert.deepEqual((await b.servidor("select reservar_avisos($1, $2, 60) r", [nuevos[0].value.rows[0].r, pedir])).rows[0].r, [id]);
+});
+test("un turno que caduca mientras la consulta espera un bloqueo se da por perdido", { skip }, async () => {
+  const b = await crearBase(), [c1, c2] = await conexiones(b, 2), t = (await b.servidor("select tomar_turno('avisos', 1) t")).rows[0].t;
+  let soltar, listo; const puerta = new Promise((ok) => (soltar = ok)), hecho = new Promise((ok) => (listo = ok));
+  const traba = c1.pg.transaction(async (tx) => { await tx.query("select 1 from turnos for update"); listo(); await puerta; }); await hecho;
+  const r = c2.servidor("select renovar_turno('avisos', $1, 60) r", [t]); await bloqueada(b, c2); await b.admin("select pg_sleep(1.1)"); soltar(); await traba; assert.equal((await r).rows[0].r, false);
+});

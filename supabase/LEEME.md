@@ -11,26 +11,30 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 | `migraciones/20261230000001_importacion_atomica.sql` | Publica los precios de una sola vez: o todos o ninguno |
 | `migraciones/20261231000001_revision_independiente.sql` | Exige que llegue exactamente lo anunciado, conserva los repostajes al quitar un coche y fija los permisos del servidor |
 | `migraciones/20270101000001_auditoria_final.sql` | Cierra límites que se saltaban con peticiones simultáneas, evita avisos dobles, corrige el historial y apunta las importaciones abandonadas |
+| `migraciones/20270102000001_correcciones_finales.sql` | Revisa cada ficha y cada precio antes de escribir nada, y reserva cada aviso antes de enviarlo para que nunca salga dos veces |
 | `semillas.sql` | Rellena los catálogos: combustibles, servicios y límites por tipo de cuenta |
 | `functions/importar-precios/index.ts` | Edge Function: descarga los precios del Ministerio y avisa de las alertas cumplidas |
-| `programar_importacion.sql` | Ejecuta la función cada 30 minutos. **Es el último paso** y lleva datos de tu proyecto: no es una migración |
+| `programar_importacion.sql` | Comprueba el secreto y programa la función cada 30 minutos. **Es el último paso** y lleva datos de tu proyecto: no es una migración |
 | `reiniciar_esquema.sql` | **Borra todas las tablas y sus datos.** Solo para empezar de cero en un proyecto de pruebas |
 
 ## Puesta en marcha (unos 15 minutos)
 
 1. **Crea el proyecto** en [supabase.com](https://supabase.com): New project → nombre `litrogo` → región **Central EU (Frankfurt)** o **West EU (Ireland)**.
-2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después, en este orden, `semillas.sql`, `migraciones/20261229000001_refuerzo_seguridad.sql`, `migraciones/20261230000001_importacion_atomica.sql`, `migraciones/20261231000001_revision_independiente.sql` y `migraciones/20270101000001_auditoria_final.sql`. **Si ya tenías la base creada, ejecuta solo estos cinco**: se pueden repetir sin perder datos, pero siempre los cinco y en ese orden, porque los primeros vuelven a poner funciones antiguas. Cada archivo se aplica entero o nada. Despliega después la función y la web de esta misma versión: la función nueva necesita la última migración para enviar avisos, y la web nueva, para guardar alertas.
+2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después, en este orden, `semillas.sql`, `migraciones/20261229000001_refuerzo_seguridad.sql`, `migraciones/20261230000001_importacion_atomica.sql`, `migraciones/20261231000001_revision_independiente.sql`, `migraciones/20270101000001_auditoria_final.sql` y `migraciones/20270102000001_correcciones_finales.sql`. **Si ya tenías la base creada, ejecuta solo estos seis**: se pueden repetir sin perder datos, pero siempre los seis y en ese orden, porque los primeros vuelven a poner funciones antiguas. Cada archivo se aplica entero o nada. Despliega después la función y la web de esta misma versión: la función nueva necesita la última migración para enviar avisos, y la web nueva, para guardar alertas.
 3. **Configura el correo**: Authentication → Sign In / Providers → Email: deja activada la confirmación del correo. En Authentication → URL Configuration pon la dirección donde publiques la web (por ejemplo `https://eldaannn23.github.io/LitroGo/`) en *Site URL* y en *Redirect URLs*.
 4. **Importa los precios** (necesario para guardar favoritos y opiniones en la nube):
    - Edge Functions → Deploy a new function → nombre `importar-precios` → pega `functions/importar-precios/index.ts` → desactiva **Verify JWT** → Deploy.
    - Edge Functions → Secrets → añade `CRON_SECRET` con una cadena aleatoria de 32 caracteres o más (por ejemplo, la que da `node -e "console.log(crypto.randomUUID() + crypto.randomUUID())"`). `SUPABASE_URL` y la clave del servidor las pone Supabase solo: no las añadas.
-   - SQL Editor → pega `programar_importacion.sql`, cambia las dos líneas marcadas con `<<<` (la URL y el mismo `CRON_SECRET`) y ejecútalo. Si se te olvida, da error y no hace nada. Se puede repetir para cambiar los datos. No guardes en el repositorio el archivo ya rellenado. Lanza la primera importación con la consulta del final del archivo.
+   - SQL Editor → pega `programar_importacion.sql`, cambia las dos líneas marcadas con `<<<` (la URL y el mismo `CRON_SECRET`) y ejecútalo entero. No guardes en el repositorio el archivo ya rellenado. Antes de programar nada, revisa los valores, activa `pg_net` y `pg_cron` y llama a la función para comprobar que el secreto es el mismo que `CRON_SECRET`. Si algo no cuadra, dice qué es y conserva la programación que hubiera. Se puede repetir para cambiar los datos: siempre queda una sola.
+     - **Permisos:** ejecútalo en el SQL Editor, que usa el rol `postgres`. Ese rol puede activar las dos extensiones, programar tareas y escribir en Vault (`supabase_vault`, que Supabase ya trae activada). No hace falta dar permisos a nadie más: ni `anon` ni `authenticated` deben poder leer Vault o las tareas.
+     - **Cambiar el secreto:** pon primero el nuevo en `CRON_SECRET` y ejecuta el archivo justo después. Mientras no coincidan, las llamadas programadas reciben un 401 y no importan nada; los precios publicados se quedan.
+   - Lanza la primera importación con la consulta del final del archivo.
 5. **Conecta la web**: Project Settings → API Keys → copia la **Project URL** y la **Publishable key** (`sb_publishable_...`) en `js/config.js`.
 6. **Publica la web** en `https://` (Netlify, Cloudflare Pages o GitHub Pages). Abierta con doble clic funciona el inicio de sesión, pero no los enlaces de confirmación ni los de recuperar la contraseña.
 
 ## Avisos con la web cerrada (opcional)
 
-1. Genera un par de claves: `npx web-push generate-vapid-keys`.
+1. Genera un par de claves: `npx web-push generate-vapid-keys`. Guárdalas solo en Supabase: las pruebas crean las suyas en cada ejecución y las tiran. Si las cambias, los dispositivos ya registrados dejan de recibir avisos hasta que vuelvan a abrir la web.
 2. Edge Functions → Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_CONTACTO` (`mailto:` con tu correo).
 3. Copia **solo la pública** en `VAPID_PUBLIC_KEY` de `js/config.js`. Hasta entonces, la web no ofrece esta opción.
 
@@ -46,7 +50,17 @@ Si no aparece una fila nueva cada 30 minutos, mira los registros de la función.
 
 La función divide la lista en lotes y los deja en una zona de espera que nadie puede leer. Cuando han llegado todos, `publicar_importacion()` los pasa a la vez en una transacción. Tienen que estar los lotes 1, 2... N, ni uno más ni uno menos, y sumar exactamente las estaciones y los precios anunciados. Dos importaciones a la vez se publican una detrás de otra, y la más vieja se rechaza. Si algo no cuadra o la lista es mucho más corta que la anterior (menos del 90 % de gasolineras o del 80 % de precios), no se publica nada. Una fecha que no existe (en marzo, de las 02:00 a las 02:59 de la noche del cambio de hora), futura o de hace más de un día tampoco se importa. En octubre, durante la hora repetida, se toma siempre la primera: ese rato puede salir algún `DATOS_ANTIGUOS` en el registro, y se arregla solo a las 03:00. Pasados dos días sin importar se acepta una lista más corta, por si el cambio fuera real.
 
-Si se publica pero se pierde la respuesta, la función lo comprueba en el registro antes de darlo por fallido. Los avisos los envía una sola ejecución cada vez; si se corta, la siguiente puede hacerlo a los 10 minutos.
+Si se publica pero se pierde la respuesta, la función lo comprueba en el registro antes de darlo por fallido. 
+Antes de escribir nada, la base revisa todas las fichas y todos los precios. Si algo no vale, el error dice qué es: `ESTACION_NO_VALIDA`, `COMBUSTIBLE_DESCONOCIDO`, `PRECIO_NO_VALIDO` o `IMPORTACION_INCOHERENTE` (no llega lo anunciado). La función ya descarta los datos malos del Ministerio; esto es la segunda barrera.
+
+### Cómo se envían los avisos
+
+- Solo envía avisos la ejecución que tiene el **turno**. Dura 60 segundos y se renueva con cada lote de diez. Quien lo pierde se para.
+- Cada aviso se **reserva** en la base antes de enviarlo. Aunque una ejecución se quede colgada y despierte más tarde, nadie más habrá mandado esos avisos.
+- Si el servicio de avisos rechaza uno, se reintenta en la siguiente importación. Si **no contesta** en 10 segundos o la función se corta, no se sabe si salió: no se repite hasta pasadas 24 horas. Es a propósito: se prefiere perder un aviso a mandarlo dos veces.
+- A los 100 segundos no se empiezan más lotes (Supabase corta a los 150 en el plan gratuito). Los que faltan salen en la siguiente.
+
+La respuesta de la función lo cuenta: `push` (enviados), `caducadas` (dispositivos borrados), `fallidas`, `inciertas` y `pendientes`.
 
 Medido el 29/12/2026 con la lista real (11.470 gasolineras y 39.233 precios) en un ordenador, **no en Supabase**: menos de 0,5 s de procesador y 220 MB de memoria en la función, y unos 2,5 s en `publicar_importacion()`. El plan gratuito permite 2 s y 256 MB por ejecución: la memoria va justa, así que mira el consumo real en Edge Functions → importar-precios → Metrics.
 
@@ -58,7 +72,7 @@ Hazlo en este orden, y no publiques la web con cuentas hasta terminarlo:
 
 1. En [supabase.com/dashboard](https://supabase.com/dashboard), mira si el proyecto aparece en pausa. Si aparece, *Restore*. Si no, crea otro.
 2. Crea **aparte un proyecto de pruebas**, sin usuarios reales, y aplícale los pasos 2, 3 y 4 de la puesta en marcha.
-3. Lanza las pruebas contra el de pruebas, con la orden de abajo o desde GitHub: Settings → Environments → `supabase-pruebas` → añade como secretos `SUPABASE_URL`, `SUPABASE_CLAVE_PUBLICA` y `SUPABASE_CLAVE_SERVIDOR`. Después, Actions → Servicios externos → Run workflow, y marca la casilla de Supabase. El botón sale cuando ese archivo está en `main`.
+3. Lanza las pruebas contra el de pruebas, con la orden de abajo o desde GitHub: Settings → Environments → `supabase-pruebas` → añade como secretos `SUPABASE_URL`, `SUPABASE_CLAVE_PUBLICA` y `SUPABASE_CLAVE_SERVIDOR`. Después, Actions → Supabase real → Run workflow, y espera a que termine. El botón sale cuando ese archivo está en `main`.
 4. Tienen que salir **6 aprobadas y 0 omitidas**. Una prueba omitida no está aprobada.
 5. Comprueba a mano, con un correo tuyo: registro y correo de confirmación, recuperar la contraseña, exportar tus datos y borrar la cuenta. Para hacerlo, pon en tu copia local de `js/config.js` la dirección y la clave **pública** del proyecto de pruebas, sin subirlo, y añade `http://localhost:8080` a *Redirect URLs*.
 6. Espera una hora y mira que `public.importaciones` tiene dos filas nuevas sin error, y que `select * from cron.job_run_details order by start_time desc limit 5;` no da fallos.

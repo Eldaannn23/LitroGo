@@ -13,13 +13,15 @@
     "test:supabase": "node --test pruebas/con-internet/supabase.test.mjs",
     "test:publicada": "node --test pruebas/con-internet/publicada.test.mjs",
     "test:push": "node --test pruebas/con-internet/push.test.mjs",
-    "test:postgres": "node --test --test-concurrency=2 pruebas/postgres/concurrencia.test.mjs pruebas/importacion.test.mjs pruebas/base-datos.test.mjs pruebas/auditoria.test.mjs",
+    "test:postgres": "node --test --test-concurrency=2 pruebas/postgres/concurrencia.test.mjs pruebas/importacion.test.mjs pruebas/base-datos.test.mjs pruebas/auditoria.test.mjs pruebas/turnos.test.mjs",
+    "test:extensiones": "node --test pruebas/extensiones/programar.test.mjs",
     "test:tipos": "deno check --no-lock supabase/functions/importar-precios/index.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@maplibre/maplibre-gl-leaflet": "0.1.4",
     "@supabase/supabase-js": "2.121.0",
+    "@types/node": "24.19.5",
     "deno": "^2.9.10",
     "leaflet": "1.9.4",
     "maplibre-gl": "5.24.2",

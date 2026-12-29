@@ -1,8 +1,14 @@
 // Avisos push DE VERDAD: el servicio de Google (FCM) y Chrome son reales; la base de datos y los precios, de prueba.
-// Solo recibe el aviso un Chrome temporal que se crea y se borra aquí. Claves VAPID de usar y tirar.
+// Solo recibe el aviso un Chrome temporal que se crea y se borra aquí. Las claves VAPID se generan en cada ejecución, viven solo
+// en memoria y no se escriben en ningún sitio: no sirven para nada más.
+//
+// Cada etapa dice de quién es el fallo:
+//   · el navegador no puede registrarse, o Google lo rechaza → NO COMPROBADA (omitida, con el motivo que da el propio Chrome)
+//   · Google acepta el envío pero a Chrome no le llega         → NO COMPROBADA
+//   · le llega a Chrome y LitroGo no lo enseña, no borra la caducada o no la renueva → FALLO
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -11,38 +17,68 @@ import { servir, contexto, guardado, reenviarA } from "../ayuda/web.mjs";
 import { crearBase } from "../ayuda/base.mjs";
 import { crearServidor } from "../ayuda/servidor.mjs";
 import { arrancarFuncion, cruda, lista, madrid } from "../ayuda/funcion.mjs";
+import { culpable } from "../ayuda/registro-push.mjs";
 
-const claves = webpush.generateVAPIDKeys(), carpeta = mkdtempSync(join(tmpdir(), "litrogo-push-"));
-let base, sb, fn, s, ctx;
+const claves = webpush.generateVAPIDKeys(), carpeta = mkdtempSync(join(tmpdir(), "litrogo-push-")), registro = join(carpeta, "chrome.log");
+const leerRegistro = () => { try { return readFileSync(registro, "utf8"); } catch { return ""; } };
+let base, sb, fn, s, ctx, p, sw, id;
 before(async () => {
   base = await crearBase(); sb = await crearServidor(base);
   fn = await arrancarFuncion(sb, { puerto: 8793, red: ",fcm.googleapis.com,jmt17.google.com", env: { VAPID_PUBLIC_KEY: claves.publicKey, VAPID_PRIVATE_KEY: claves.privateKey, VAPID_CONTACTO: "mailto:prueba@example.com" } });
   s = await servir({ "js/config.js": `window.LITROGO_CONFIG = { SUPABASE_URL: "https://prueba.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_clave_inventada_para_pruebas", VAPID_PUBLIC_KEY: "${claves.publicKey}" };` });
-  ctx = await chromium.launchPersistentContext(carpeta, { channel: "chrome", headless: true, locale: "es-ES", ignoreDefaultArgs: ["--disable-background-networking", "--disable-component-update", "--disable-extensions", "--disable-default-apps"], permissions: ["notifications"] });
+  ctx = await chromium.launchPersistentContext(join(carpeta, "perfil"), { channel: "chrome", headless: true, locale: "es-ES", ignoreDefaultArgs: ["--disable-background-networking", "--disable-component-update", "--disable-extensions", "--disable-default-apps"], permissions: ["notifications"], args: ["--enable-logging", "--v=0", "--vmodule=registration_request=1,mcs_client=1", "--log-file=" + registro], env: { ...process.env, CHROME_LOG_FILE: registro } });
   await contexto(ctx, { supabase: reenviarA(sb) }); await guardado(ctx, { prefUbicacion: "no" });
-}, { timeout: 60000 });
+  id = await base.usuario("ana@ejemplo.test"); sb.claves.set("ana@ejemplo.test", { id, contrasena: "clave-de-prueba-1" });
+  p = await ctx.newPage(); await p.goto(s.url + "cuenta.html"); await p.waitForSelector("#nube-invitado:not(.oculto)"); await p.fill("#e-correo", "ana@ejemplo.test"); await p.fill("#e-pass", "clave-de-prueba-1"); await p.click('#f-entrar button[type="submit"]'); await p.waitForSelector("#nube-conectado:not(.oculto)");
+}, { timeout: 90000 });
 after(async () => { await ctx?.close(); fn?.cerrar(); s?.cerrar(); sb?.cerrar(); rmSync(carpeta, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); });
 
-let hace = 30; const importar = async (precio) => { fn.respuesta = lista([cruda(1, precio), cruda(2, "1,900"), cruda(3, "1,900")], madrid(Date.now() - hace-- * 60000)); const r = await fn.llamar(); assert.equal(r.st, 200, JSON.stringify(r.j)); return r.j; };
-test("alerta → aviso real en Chrome → suscripción caducada real que se limpia → la web se vuelve a registrar", { timeout: 60000 }, async (t) => {
-  await importar("1,600"); const id = await base.usuario("ana@ejemplo.test"); sb.claves.set("ana@ejemplo.test", { id, contrasena: "clave-de-prueba-1" });
-  const p = await ctx.newPage(); await p.goto(s.url + "cuenta.html"); await p.waitForSelector("#nube-invitado:not(.oculto)"); await p.fill("#e-correo", "ana@ejemplo.test"); await p.fill("#e-pass", "clave-de-prueba-1"); await p.click('#f-entrar button[type="submit"]'); await p.waitForSelector("#nube-conectado:not(.oculto)");
-  const alta = await p.evaluate(() => Promise.race([GR.nube.push.activar().then(() => "ok", (e) => e.message), new Promise((r) => setTimeout(() => r("tiempo agotado"), 25000))]));
-  if (alta !== "ok") return t.skip("NO COMPROBADA: Chrome no ha podido registrarse en el servicio de avisos (" + alta + ")");
-  await base.user(id, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)");
+let hace = 60; const importar = async (precio) => { fn.respuesta = lista([cruda(1, precio), cruda(2, "1,900"), cruda(3, "1,900")], madrid(Date.now() - hace-- * 60000)); const r = await fn.llamar(); assert.equal(r.st, 200, JSON.stringify(r.j)); return r.j; };
+const uno = async (q) => (await base.admin(q)).rows[0], subs = async () => Number((await uno("select count(*) n from suscripciones_push")).n), rearmar = () => base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null");
+const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let lista_ = false; // las etapas siguientes necesitan que la anterior se haya podido comprobar
+const sigue = (t) => { if (!lista_) { t.skip("NO COMPROBADA: depende de una etapa anterior que no se ha podido comprobar"); return false; } return true; };
+/** Google tarda a veces unos segundos en conocer una suscripción nueva; la función no la borra y lo reintenta en la importación siguiente. */
+async function enviar(precio) {
+  let r; for (let i = 0; i < 8; i++) { r = await importar(precio); if (r.push) return r; assert.equal(r.caducadas, 0, "no se borra una recién hecha"); console.log("   Google aún no conoce la suscripción: se reintenta"); await pausa(2000); }
+  return r;
+}
+const recibido = async (n) => { for (let i = 0; i < 120; i++) { const v = await sw.evaluate(() => ({ eventos: self.eventos, vistos: self.vistos })); if (v.vistos.length >= n) return v; await pausa(250); } return sw.evaluate(() => ({ eventos: self.eventos, vistos: self.vistos })); };
+
+test("1. Chrome se registra en Google y LitroGo guarda la suscripción", { timeout: 130000 }, async (t) => {
+  // Primero solo Chrome y Google, sin LitroGo. A un perfil recién creado Google le contesta a veces PHONE_REGISTRATION_ERROR (lo ha
+  // hecho en 3 de 15 intentos), y Chrome no lo repite hasta pasados unos 20 s: por eso se le deja llegar a su segundo y tercer intento.
+  const r = await p.evaluate(async (k) => {
+    const reg = await navigator.serviceWorker.ready, t0 = performance.now(), fin = (como, dato) => ({ como, dato, ms: Math.round(performance.now() - t0) });
+    return Promise.race([reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }).then((x) => fin("ok", new URL(x.endpoint).host), (e) => fin("error", e.name + ": " + e.message)), new Promise((ok) => setTimeout(() => ok(fin("sin respuesta", "")), 90000))]);
+  }, claves.publicKey);
+  console.log(`   registro en Google: ${r.como} en ${r.ms} ms · ${culpable(r, leerRegistro())}`);
+  if (r.como !== "ok") return t.skip("NO COMPROBADA: " + culpable(r, leerRegistro()));
+  // a partir de aquí, si falla es de LitroGo
+  assert.equal(await p.evaluate(() => GR.nube.push.activar().then(() => "ok", (e) => e.message)), "ok"); assert.equal(await subs(), 1);
   // se escucha dentro del service worker: getNotifications() sale vacío con Chrome automatizado aunque el aviso se enseñe
-  const sw = ctx.serviceWorkers()[0]; await sw.evaluate(() => { self.vistos = []; const mostrar = registration.showNotification.bind(registration); registration.showNotification = (t, o) => { self.vistos.push(t + " | " + o.body); return mostrar(t, o); }; });
-  let r = await importar("1,450");
-  // Google tarda a veces unos segundos en conocer una suscripción nueva: la función no la borra y lo reintenta en la siguiente importación
-  for (let i = 0; i < 5 && !r.push; i++) { assert.equal(r.caducadas, 0); console.log("   Google aún no conoce la suscripción; se reintenta"); await new Promise((ok) => setTimeout(ok, 2000)); r = await importar("1,450"); }
-  assert.deepEqual([r.push, r.caducadas, r.fallidas], [1, 0, 0], fn.registro());
-  let aviso = null; for (let i = 0; i < 80 && !aviso; i++) { aviso = await sw.evaluate(() => self.vistos[0] || null); if (!aviso) await new Promise((ok) => setTimeout(ok, 250)); }
-  assert.match(aviso || "no ha llegado en 20 s", /Bajada de precio \| REPSOL: 1,450/); console.log("   aviso recibido: " + aviso);
-  // el navegador se da de baja sin decírselo al servidor: Google contesta 404/410 y se borra
-  await p.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).unsubscribe()); await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null"); await base.admin("update suscripciones_push set creado_en = now() - interval '1 day'");
-  for (let i = 0; i < 6; i++) { r = await importar("1,450"); if (r.caducadas) break; await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null"); await new Promise((ok) => setTimeout(ok, 1500)); }
-  assert.equal(r.caducadas, 1, "FCM no la ha dado por caducada: " + JSON.stringify(r)); assert.equal(Number((await base.admin("select count(*) from suscripciones_push")).rows[0].count), 0);
-  assert.equal(await p.evaluate(() => GR.nube.push.activar().then(() => "ok", (e) => e.message)), "ok"); await base.admin("delete from suscripciones_push");
-  await p.evaluate(() => localStorage.removeItem("gr_nubePush")); await p.reload(); await p.waitForFunction(() => localStorage.getItem("gr_nubePush"));
-  assert.equal(Number((await base.admin("select count(*) from suscripciones_push")).rows[0].count), 1, "renovar() la ha vuelto a registrar");
+  sw = ctx.serviceWorkers()[0]; await sw.evaluate(() => { self.vistos = []; self.eventos = 0; const alLlegar = self.registration.showNotification.bind(self.registration), json = PushMessageData.prototype.json; PushMessageData.prototype.json = function () { self.eventos++; return json.call(this); }; self.registration.showNotification = (a, o) => { self.vistos.push(a + " | " + o.body); return alLlegar(a, o); }; });
+  lista_ = true;
+});
+test("2. se cumple la alerta y el aviso llega de verdad a Chrome", { timeout: 90000 }, async (t) => {
+  if (!sigue(t)) return; lista_ = false;
+  await importar("1,600"); await base.user(id, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)");
+  const r = await enviar("1,450"); if (!r.push) return t.skip("NO COMPROBADA: Google (FCM) no acepta el envío: " + fn.registro().match(/push: .*/g)?.at(-1)); assert.deepEqual([r.avisadas, r.push, r.caducadas, r.fallidas, r.inciertas], [1, 1, 0, 0, 0]);
+  const v = await recibido(1); if (!v.eventos) return t.skip("NO COMPROBADA: Google aceptó el envío, pero a Chrome no le ha llegado en 30 s. " + culpable({ como: "ok" }, leerRegistro()));
+  assert.equal(v.vistos.length, 1, "ha llegado a Chrome y LitroGo no lo ha enseñado"); assert.match(v.vistos[0], /Bajada de precio \| REPSOL: 1,450 €\/L \(tu objetivo: 1,500 €\/L\)/); console.log("   aviso recibido: " + v.vistos[0]);
+  const otra = await importar("1,450"); assert.equal(otra.push, 0, "el mismo precio no se repite"); lista_ = true;
+});
+test("3. el navegador se da de baja sin avisar: Google la da por caducada y se borra", { timeout: 90000 }, async (t) => {
+  if (!sigue(t)) return; lista_ = false;
+  await p.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).unsubscribe()); await base.admin("update suscripciones_push set creado_en = now() - interval '1 day'");
+  let r; for (let i = 0; i < 15; i++) { await rearmar(); r = await importar("1,450"); if (r.caducadas) break; await pausa(2000); }
+  if (!r.caducadas) return t.skip("NO COMPROBADA: Google sigue aceptando la suscripción 30 s después de anularla: " + JSON.stringify(r)); assert.equal(await subs(), 0); lista_ = true;
+});
+test("4. LitroGo se vuelve a registrar y el aviso llega a la suscripción nueva", { timeout: 150000 }, async (t) => {
+  if (!sigue(t)) return;
+  const n = (await sw.evaluate(() => self.vistos.length)), alta = await p.evaluate(() => Promise.race([GR.nube.push.activar().then(() => "ok", (e) => e.message), new Promise((ok) => setTimeout(() => ok("sin respuesta"), 90000))]));
+  if (alta !== "ok") return t.skip(`NO COMPROBADA: ${alta}. ` + culpable({ como: alta }, leerRegistro())); assert.equal(await subs(), 1);
+  // el servidor la pierde y la web la renueva sola al abrirse (como mucho una vez al día)
+  await base.admin("delete from suscripciones_push"); await p.evaluate(() => localStorage.removeItem("gr_nubePush")); await p.reload(); await p.waitForFunction(() => localStorage.getItem("gr_nubePush")); assert.equal(await subs(), 1, "renovar() la ha vuelto a registrar");
+  await rearmar(); const r = await enviar("1,440"); if (!r.push) return t.skip("NO COMPROBADA: Google (FCM) no acepta el envío a la suscripción nueva"); const v = await recibido(n + 1); if (v.vistos.length === n && v.eventos <= n) return t.skip("NO COMPROBADA: Google aceptó el envío, pero a Chrome no le ha llegado en 30 s"); assert.match(v.vistos.at(-1), /1,440/);
 });

@@ -52,7 +52,7 @@ test("corrección de un precio con la misma fecha: el historial se queda con el 
 test("el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer", async () => {
   const p = S.convertir({ IDEESS: "1", Latitud: "40,4", "Longitud (WGS84)": "-3,7", "Precio Hidrogeno": "19,990", "Precio Gasoleo A": "19,990" }).precios; assert.deepEqual(p, { hidrogeno: 19.99 });
   await assert.rejects((await crearBase({ auditoria: false })).importar([estacion(1, p)]), /check constraint/, "así fallaba antes");
-  const x = await crearBase(); await x.importar([estacion(1, p)]); assert.equal((await uno(x, "select precio::text p from precios_actuales")).p, "19.990"); await assert.rejects(x.importar([estacion(1, { diesel: 19.99 })]), /check constraint/);
+  const x = await crearBase(); await x.importar([estacion(1, p)]); assert.equal((await uno(x, "select precio::text p from precios_actuales")).p, "19.990"); await assert.rejects(x.importar([estacion(1, { diesel: 19.99 })]), /PRECIO_NO_VALIDO/);
 });
 test("una importación abandonada queda apuntada en el registro y se limpia sola", async () => {
   const x = await crearBase(); await x.servidor("select iniciar_importacion(now(), 3, 6, 12)"); await x.admin("update importaciones_en_curso set creado_en = now() - interval '2 hours'");
@@ -91,17 +91,4 @@ test("la migración de la auditoría se puede repetir sin perder datos", async (
   const foto = async () => JSON.stringify([(await x.admin("select * from favoritos")).rows, (await x.admin("select * from vehiculos")).rows, (await x.admin("select * from precios_actuales order by 1, 2")).rows]), antes = await foto();
   for (const m of ["20261229000001_refuerzo_seguridad", "20261230000001_importacion_atomica", "20261231000001_revision_independiente", "20270101000001_auditoria_final", "20270101000001_auditoria_final"]) await x.pg.exec(leer(`supabase/migraciones/${m}.sql`));
   assert.equal(await foto(), antes); await x.importar([estacion(1), estacion(2)]);
-});
-test("programar la importación: no se ejecuta sin rellenar, y repetirla cambia los datos en vez de duplicarlos", async () => {
-  const x = await crearBase(), sql = leer("supabase/programar_importacion.sql").replace(/create extension .*;/g, "");
-  await x.pg.exec(`create schema vault; create schema cron; create schema net; create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text);
-    create function vault.create_secret(a text, b text, c text) returns uuid language sql as $$ insert into vault.secrets (secret, name, description) values (a, b, c) returning id $$;
-    create function vault.update_secret(i uuid, a text, b text, c text) returns void language sql as $$ update vault.secrets set secret = a, name = b, description = c where id = i $$;
-    create table cron.job (jobname text primary key, schedule text, command text);
-    create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ insert into cron.job values (a, b, c) on conflict (jobname) do update set schedule = b, command = c returning 1::bigint $$;`);
-  await assert.rejects(x.pg.exec(sql), /TU-PROYECTO/); await x.pg.exec("rollback").catch(() => {});
-  const con = (url, s) => sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=')/, url).replace(/'CAMBIA-ESTE-SECRETO'/, `'${s}'`);
-  await assert.rejects(x.pg.exec(con("https://abc.supabase.co", "corto")), /secreto/i); await x.pg.exec("rollback").catch(() => {}); await assert.rejects(x.pg.exec(con("http://abc.supabase.co", "x".repeat(40))), /https/); await x.pg.exec("rollback").catch(() => {});
-  assert.equal((await uno(x, "select count(*)::int n from cron.job")).n, 0); await x.pg.exec(con("https://abc.supabase.co", "a".repeat(40))); await x.pg.exec(con("https://xyz.supabase.co/", "b".repeat(40)));
-  assert.deepEqual((await x.admin("select name, secret from vault.secrets order by 1")).rows, [{ name: "litrogo_cron", secret: "b".repeat(40) }, { name: "litrogo_url", secret: "https://xyz.supabase.co" }]); assert.equal((await uno(x, "select count(*)::int n from cron.job")).n, 1);
 });

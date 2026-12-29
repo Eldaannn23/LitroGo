@@ -138,7 +138,7 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 
 En cada Pull Request se ejecuta `.github/workflows/pruebas.yml`, y cada comprobación sale por separado, en verde o en rojo: `npm test`, `npm run test:tipos`, enlaces y archivos, seguridad, y migraciones con permisos y concurrencia en PostgreSQL 15 y 17. No usa claves ni servicios externos, y una prueba omitida cuenta como fallo.
 
-Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano o los lunes, nunca en un PR.
+Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano, los lunes y en los PR que cambian algo que depende de ellos. Una prueba omitida pone el trabajo en rojo. La de un proyecto real de Supabase está aparte, en `supabase-real.yml`, y solo se lanza a mano.
 
 ## Logo
 

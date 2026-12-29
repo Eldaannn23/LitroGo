@@ -89,7 +89,7 @@ test("inyección SQL: los parámetros se tratan como datos", async () => {
   const malo = "1' or '1'='1'; drop table opiniones; --";
   assert.equal((await b.anon("select * from opiniones_de($1)", [malo])).rows.length, 0);
   assert.equal((await b.anon("select * from gasolineras_cercanas(40.4, -3.7, 10, $1)", [malo])).rows.length, 0);
-  await assert.rejects(importar([...Array.from({ length: 12 }, (_, i) => estacion(i + 1)), estacion(malo, { g95: 1.5 }, { lat: 40.4 })]), /check constraint/);
+  await assert.rejects(importar([...Array.from({ length: 12 }, (_, i) => estacion(i + 1)), estacion(malo, { g95: 1.5 }, { lat: 40.4 })]), /ESTACION_NO_VALIDA/);
   assert.ok((await cuenta("select count(*) from opiniones")) >= 1);
 });
 
@@ -222,7 +222,7 @@ test("importación de todo o nada: un fallo en cualquier punto deja intacta la a
   await assert.rejects(publicar(id), /INCOHERENTE.*5 filas/); await igual("lote recortado");
   // el último lote trae una fila imposible: ya se habrían escrito las anteriores, y se deshace todo
   id = await abrir(); await cargar(id, 1); await cargar(id, 2); await cargar(id, 3, [estacion(5, { g95: 1.3, diesel: 1.3 }), estacion(6, { g95: 1.3, diesel: 1.3 }, { lat: 80 })]);
-  await assert.rejects(publicar(id), /check constraint/); await igual("fila imposible");
+  await assert.rejects(publicar(id), /ESTACION_NO_VALIDA|PRECIO_NO_VALIDO/); await igual("fila imposible");
   // una importación nueva y correcta se publica entera, y una segunda vez ya no existe
   id = await abrir(); for (const k of [3, 1, 2]) await cargar(id, k); await publicar(id);
   assert.deepEqual((await foto(x)).map((f) => [f.combustible_id, f.precio, f.n, f.fechas]), [["diesel", "1.300", 6, 1], ["g95", "1.300", 6, 1]]);

@@ -97,3 +97,31 @@ jobs:
         env: { PG_PRUEBAS: "postgres://postgres:prueba@localhost:5432/postgres" }
       - if: always()
         run: .github/resumen.sh "PostgreSQL ${{ matrix.version }} (no es Supabase)" salida.txt
+
+  extensiones:
+    name: Programación con pg_cron, pg_net y Vault (base de Supabase ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # la imagen oficial de la base de datos de Supabase, fijada. No es un proyecto de Supabase
+          - { version: 15.20.0.013, firma: "sha256:425374cb5f6a7a14a7aaf1b02ea6012e7ecd6c04160de8a14cbac90e5f614feb" }
+          - { version: 17.12.0.013, firma: "sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Arrancar la base
+        run: |
+          docker run -d --name base --network host -e POSTGRES_PASSWORD=prueba "supabase/postgres@${{ matrix.firma }}"
+          for i in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' base)" = healthy ] && exit 0; sleep 2; done
+          docker logs base | tail -50; exit 1
+      - run: npm run test:extensiones 2>&1 | tee salida.txt
+        env: { PG_SUPABASE: "postgres://postgres:prueba@127.0.0.1:5432/postgres" }
+      - if: failure()
+        run: docker logs base 2>&1 | tail -80
+      - if: always()
+        run: .github/resumen.sh "Extensiones de Supabase ${{ matrix.version }} (no es un proyecto real)" salida.txt

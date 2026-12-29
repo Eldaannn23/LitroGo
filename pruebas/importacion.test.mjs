@@ -53,10 +53,36 @@ test("anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones", 
   for (const a of [[1, 6, 0], [0, 6, 12], [501, 600, 600], [3, 2, 4], [1, 0, 1], [null, 6, 12]]) await falla(abrir(...a), /IMPORTACION_NO_VALIDA/, String(a));
   await falla(x.servidor("select iniciar_importacion(now(), 1, 6)"), /does not exist/, "la versión antigua ya no está");
 });
-test("un dato imposible en el último lote deshace también lo de los primeros", async () => {
-  for (const [mala, motivo] of [[estacion(6, { g95: 1.3, diesel: 1.3 }, { lat: 80 }), /check constraint/], [estacion(6, { g95: 1.3, diesel: 99 }), /overflow|check constraint/], [estacion(6, { g95: 1.3, inventado: 1.3 }), /foreign key/], [estacion("6x", { g95: 1.3, diesel: 1.3 }, { lat: 40.4 }), /check constraint/]]) {
-    const id = await abrir(); await cargar(id, 1); await cargar(id, 2); await cargar(id, 3, [estacion(5, { g95: 1.3, diesel: 1.3 }), mala]); await falla(publicar(id), motivo, JSON.stringify(mala.precios));
+/** Los dos primeros lotes son buenos; el tercero lleva la ficha 5, buena, y esta. El anuncio cuadra: lo que falla es el dato. */
+const conMala = async (mala, precios = 10 + Object.keys(mala?.precios || {}).length) => { const id = await abrir(3, 6, precios); await cargar(id, 1); await cargar(id, 2); await cargar(id, 3, [estacion(5, { g95: 1.3, diesel: 1.3 }), mala]); return publicar(id); };
+test("combustibles que no están en el catálogo: se rechaza todo y se dice cuál", async () => {
+  for (const c of ["inventado", "G95", "g95 ", ""]) await falla(conMala(estacion(6, { g95: 1.3, [c]: 1.3 })), new RegExp("COMBUSTIBLE_DESCONOCIDO: " + c), JSON.stringify(c));
+});
+test("precios nulos, que no son números o fuera de rango: se rechaza todo y se dice cuál", async () => {
+  for (const p of [null, "1.3", "1,3", "", "NaN", true, [], {}, 0, -1.3, 0.2, 0.2004, 9.999, 9.9986, 99, 1e30]) await falla(conMala(estacion(6, { g95: 1.3, diesel: p })), /PRECIO_NO_VALIDO: gasolinera 6, diesel: /, JSON.stringify(p));
+  await falla(conMala(estacion(6, { g95: 1.3, hidrogeno: 50 })), /PRECIO_NO_VALIDO: gasolinera 6, hidrogeno/, "hidrógeno a 50");
+});
+test("fichas sin identificador, sin coordenadas o sin lista de precios: se rechaza todo", async () => {
+  const buena = estacion(6, { g95: 1.3, diesel: 1.3 }), sin = (k) => { const e = { ...buena }; delete e[k]; return e; };
+  for (const m of [null, "x", 6, [], {}, { ...buena, id: "6x" }, { ...buena, id: 6 }, { ...buena, id: null }, sin("id"), { ...buena, lat: 80 }, { ...buena, lat: "40.4" }, { ...buena, lon: null }, sin("lon"), sin("precios"), { ...buena, precios: null }, { ...buena, precios: [1.3] }, { ...buena, precios: "1.3" }])
+    await falla(conMala(m, 12), /ESTACION_NO_VALIDA: lote 3, puesto 2/, JSON.stringify(m));
+});
+test("un combustible repetido dentro de la misma ficha no cuadra con lo anunciado", async () => {
+  const id = await abrir(1, 1, 2); await x.servidor(`select cargar_lote($1, 1, '[{"id":"1","lat":40.4,"lon":-3.7,"precios":{"g95":1.3,"g95":1.4}}]')`, [id]);
+  await falla(publicar(id), /INCOHERENTE.*2 precios; han llegado .* y 1 precios/, "g95 dos veces");
+});
+test("un fallo ya empezada la escritura (en cualquiera de sus pasos) deja los precios, el historial y las fichas como estaban", async () => {
+  for (const [tabla, cuando] of [["gasolineras", "update"], ["precios_actuales", "update"], ["historial_precios", "insert"], ["importaciones", "insert"], ["importaciones_en_curso", "delete"]]) {
+    await x.admin("create or replace function public.romper() returns trigger language plpgsql as $$ begin raise exception 'ROTO en %', tg_table_name; end $$");
+    const id = await abrir(); for (const k of [1, 2, 3]) await cargar(id, k);
+    await x.admin(`create trigger romper after ${cuando} on public.${tabla} for each statement execute function public.romper()`);
+    try { await falla(publicar(id), new RegExp("ROTO en " + tabla), tabla); } finally { await x.admin(`drop trigger romper on public.${tabla}`); }
   }
+});
+test("llega exactamente lo anunciado: se publica, y cada precio es el recibido", async () => {
+  const y = await crearBase(), l = [estacion(1, { g95: 1.459, diesel: 1.3 }), estacion(2, { hidrogeno: 19.99 }), estacion(3, {})]; await y.importar([1, 2, 3].map((i) => estacion(i, { g95: 1.5 })), "now() - interval '1 hour'");
+  assert.deepEqual(await y.importar(l, "now()", 2), { estaciones: 3, precios: 3, cambios: 3, retiradas: 0 });
+  assert.deepEqual((await y.admin("select gasolinera_id i, combustible_id c, precio::text p from precios_actuales order by 1, 2")).rows, [{ i: "1", c: "diesel", p: "1.300" }, { i: "1", c: "g95", p: "1.459" }, { i: "2", c: "hidrogeno", p: "19.990" }]);
 });
 test("fechas: vacía, futura, de hace más de un día o anterior a lo publicado", async () => {
   for (const f of ["null", "now() + interval '11 minutes'", "now() - interval '26 hours'", "'2020-01-01'"]) await falla(abrir(3, 6, 12, f), /FECHA_NO_VALIDA/, f);

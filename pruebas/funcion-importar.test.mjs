@@ -16,6 +16,12 @@ test("sin el secreto correcto no hace nada", async () => {
   assert.equal((await llamar("")).st, 401);
   assert.equal(sb.peticiones.length, 0);
 });
+test("comprobar el secreto (lo usa programar_importacion.sql) no importa nada", async () => {
+  respuesta = { st: 503 }; const pedir = (s, body) => fetch("http://127.0.0.1:8791/", { method: "POST", headers: { "x-litrogo-cron": s }, body }).then(async (r) => [r.status, await r.json()]);
+  assert.deepEqual(await pedir("secreto", '{"comprobar": true}'), [200, { comprobacion: "litrogo", base: true }]); assert.equal((await pedir("otro", '{"comprobar": true}'))[0], 401);
+  sb.estado.fallar = () => true; try { assert.equal((await pedir("secreto", '{"comprobar": true}'))[0], 500); } finally { sb.estado.fallar = null; }
+  assert.equal(Number((await base.admin("select count(*) from importaciones")).rows[0].count), 0);
+});
 test("importa precios, descarta coordenadas imposibles y admite repetidas", async () => {
   respuesta = lista([cruda(1), cruda(1, "1,900"), cruda(2), cruda(4), cruda(3, "1,600", { Latitud: "0,000000" }), cruda("", "1,100"), cruda(5, "0,2004")], madrid(Date.now() - 3600000));
   const r = await llamar();

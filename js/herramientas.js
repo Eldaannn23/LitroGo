@@ -348,7 +348,7 @@
       b.disabled = true;
       try {
         if (b.dataset.on) await push.desactivar();
-        else { if ((await Notification.requestPermission()) !== "granted") throw new Error("Permite las notificaciones en el navegador para activarlos."); await push.activar(); }
+        else { b.textContent = "Activando…"; $("#push-estado").textContent = "Puede tardar hasta medio minuto."; if ((await Notification.requestPermission()) !== "granted") throw new Error("Permite las notificaciones en el navegador para activarlos."); await push.activar(); }
       } catch (err) { GR.toast("Avisos con la web cerrada", err.message, "alerta", 8000); }
       b.disabled = false; pintar();
     });

@@ -1,24 +1,30 @@
-# Pruebas con servicios de verdad. NO se ejecutan en los PR: un servicio caído no puede poner en rojo un cambio.
-# Se lanzan a mano (Actions → Servicios externos → Run workflow) y los lunes. Las programadas solo funcionan
-# cuando este archivo está en main.
+# Pruebas con servicios de verdad: Ministerio, Photon, OSRM y los avisos de Google. Una prueba omitida pone el trabajo en ROJO:
+# omitida no es aprobada. No usa ningún secreto: las claves de los avisos se crean en cada ejecución y no se guardan.
+# Se lanzan a mano (Actions → Servicios externos → Run workflow) y los lunes; eso, cuando este archivo está en main.
+# En un PR solo si cambia algo que dependa de esos servicios: si uno está caído, el rojo dice cuál y no es del cambio.
 name: Servicios externos
 
 on:
   workflow_dispatch:
-    inputs:
-      supabase:
-        description: Probar también el proyecto real de Supabase (hacen falta los tres secretos)
-        type: boolean
-        default: false
   schedule:
     - cron: "17 6 * * 1"
+  pull_request:
+    paths:
+      - .github/workflows/servicios-externos.yml
+      - pruebas/con-internet/**
+      - supabase/functions/**
+      - sw.js
 
 permissions:
   contents: read
 
+concurrency:
+  group: externos-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
-    shell: bash
+    shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
 
 jobs:
   servicios:
@@ -29,39 +35,43 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: "Ministerio, Photon y OSRM", orden: "npm run test:api" }
-          - { nombre: "Importación con la lista real", orden: "npm run test:importacion" }
-          - { nombre: "Web publicada", orden: "npm run test:publicada" }
-          - { nombre: "Fallos conocidos en librerías", orden: "npm audit" }
+          - { nombre: "Ministerio, Photon y OSRM", orden: "test:api" }
+          - { nombre: "Importación con la lista real", orden: "test:importacion" }
+          - { nombre: "Avisos push reales (Google)", orden: "test:push" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: ${{ matrix.orden }}
+      - run: npm run ${{ matrix.orden }} 2>&1 | tee salida.txt
+      - if: always()
+        run: .github/resumen.sh "${{ matrix.nombre }}" salida.txt
 
-  supabase:
-    name: Supabase real
-    if: github.event_name == 'workflow_dispatch' && inputs.supabase
+  # Mira la web ya publicada, que es la de main: en un PR no diría nada del cambio
+  publicada:
+    name: Web publicada
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:publicada 2>&1 | tee salida.txt
+      - if: always()
+        run: .github/resumen.sh "Web publicada" salida.txt
+
+  librerias:
+    name: Fallos conocidos en librerías
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: supabase-pruebas # los secretos se guardan aquí, no en el repositorio (supabase/LEEME.md)
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_CLAVE_PUBLICA: ${{ secrets.SUPABASE_CLAVE_PUBLICA }}
-      SUPABASE_CLAVE_SERVIDOR: ${{ secrets.SUPABASE_CLAVE_SERVIDOR }}
     steps:
-      - name: Sin credenciales no se da por probado
-        run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_CLAVE_PUBLICA" ] || [ -z "$SUPABASE_CLAVE_SERVIDOR" ]; then
-            echo "::error::NO EJECUTADA: faltan los secretos del entorno supabase-pruebas"; exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npm run test:supabase 2>&1 | tee salida.txt
-      - if: always()
-        run: .github/resumen.sh "Supabase real" salida.txt
+      - run: npm audit

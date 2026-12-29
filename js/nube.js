@@ -673,7 +673,10 @@
       let s = await reg.pushManager.getSubscription();
       // una suscripción hecha con otra clave ya no recibe nada: se cambia por una nueva
       if (s && !mismosBytes(s.options.applicationServerKey, bytes)) { await s.unsubscribe(); s = null; }
-      s = s || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+      s = s || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }).catch((err) => {
+        console.warn("Avisos:", err.name, err.message); // lo da el navegador, en inglés
+        throw new Error(err.name === "NotAllowedError" ? "Permite las notificaciones en el navegador para activarlos." : "El servicio de avisos de tu navegador no ha aceptado el registro. Prueba dentro de unos minutos.");
+      }));
       const j = s.toJSON();
       await enFila(async (n, t) => {
         const { error } = await pedir(t, n.rpc("registrar_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }));

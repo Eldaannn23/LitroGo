@@ -17,6 +17,8 @@
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import webpush from "npm:web-push@3.6.7";
+import http from "node:http";
+import https from "node:https";
 
 // Dirección actual del servicio del Ministerio y, de reserva, la antigua.
 // MINISTERIO_API solo se usa en las pruebas automáticas.
@@ -25,6 +27,7 @@ const APIS = Deno.env.get("MINISTERIO_API") ? [Deno.env.get("MINISTERIO_API")!] 
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
 ];
 const MIN_ESTACIONES = Number(Deno.env.get("MIN_ESTACIONES") || 8000);   // España tiene más de 11.000
+const MAX_MS = Number(Deno.env.get("MAX_MS") || 100000);   // Supabase corta a los 150 s en el plan gratuito: pasado esto no se empiezan más avisos
 const MAX_HORAS = 24;                                                     // datos más viejos no se importan como actuales
 const CAMPOS: Record<string, string> = {
   g95: "Precio Gasolina 95 E5",
@@ -128,7 +131,113 @@ async function descargar(): Promise<{ fecha: string; estaciones: Estacion[]; des
   throw new Error(ultimo);
 }
 
-type Alerta = { alerta_id: string; usuario_id: string; rotulo: string; precio: number; precio_objetivo: number };
+type Alerta = { alerta_id: string; usuario_id: string; rotulo: string; combustible_id: string; precio: number; precio_objetivo: number };
+type Suscripcion = { id: string; endpoint: string; p256dh: string; auth_clave: string; creado_en: string };
+type Aviso = { titulo: string; etiqueta: string; url: string; texto: string };
+// "incierto": la petición salió y no se sabe si llegó. Nunca se trata como un fallo: repetirla podría duplicar el aviso.
+type Resultado = "enviado" | "caducado" | "rechazado" | "incierto";
+type Respuesta = { data: unknown; error: { message: string } | null };
+// Todo lo que toca el exterior viene de fuera, también el reloj: así pruebas/turnos.test.mjs ejecuta este mismo código
+// con dos ejecuciones durante más de diez minutos sin esperar de verdad.
+type Entorno = {
+  rpc: (f: string, args?: Record<string, unknown>) => Promise<Respuesta>;
+  suscripciones: (usuario: string) => Promise<{ data: Suscripcion[] | null; error: { message: string } | null }>;
+  borrar: (id: string) => Promise<unknown>;
+  enviar: (s: Suscripcion, a: Aviso) => Promise<Resultado>;
+  ahora: () => number;
+  limite: number;                      // a partir de esta hora no se empieza otro lote: sigue la próxima ejecución
+  anotar: (...t: unknown[]) => void;
+};
+
+const TURNO_S = 60, ESPERA_ENVIO = 10000, AVISOS_POR_LOTE = 10;
+const POR_KILO = ["gnc", "gnl", "hidrogeno"];   // el Ministerio da estos precios en €/kg
+
+// Manda los avisos pendientes. Un aviso no sale dos veces aunque coincidan dos ejecuciones, una se quede colgada o se corte:
+// se reserva en la base antes de enviarlo, y solo puede reservar quien conserva el turno.
+async function enviarAvisos(x: Entorno) {
+  const r = { avisadas: 0, push: 0, caducadas: 0, fallidas: 0, inciertas: 0, pendientes: 0, avisos: undefined as string | undefined };
+  let caduca = x.ahora() + TURNO_S * 1000;   // se cuenta desde ANTES de pedirlo: nunca se cree tener más turno del que da la base
+  const t = await x.rpc("tomar_turno", { p_nombre: "avisos", p_segundos: TURNO_S });
+  if (t.error) throw new Error("turno: " + t.error.message);
+  if (!t.data) return { ...r, avisos: "los está enviando otra ejecución" };
+  const turno = t.data as string;
+  const aTiempo = () => x.ahora() < caduca - ESPERA_ENVIO;   // que lo que se empiece acabe con el turno en vigor
+  try {
+    const rearmar = await x.rpc("rearmar_alertas");
+    if (rearmar.error) x.anotar("rearmar alertas:", rearmar.error.message);   // se rearmarán en la próxima
+    const l = await x.rpc("alertas_a_notificar");
+    if (l.error) throw new Error(l.error.message);
+    const lista = (l.data || []) as Alerta[];
+    const euros = (a: Alerta, n: number) => Number(n).toFixed(3).replace(".", ",") + (POR_KILO.includes(a.combustible_id) ? " €/kg" : " €/L");
+
+    const avisar = async (a: Alerta) => {
+      const cerrar = async (enviado: boolean) => {
+        const { error } = await x.rpc("cerrar_aviso", { p_dueno: turno, p_alerta: a.alerta_id, p_enviado: enviado });
+        if (error) x.anotar("aviso sin cerrar:", error.message);   // se queda reservado: no se repetirá
+      };
+      const { data: subs, error } = await x.suscripciones(a.usuario_id);
+      if (error) { x.anotar("suscripciones:", error.message); r.fallidas++; return cerrar(false); }
+      const aviso = { titulo: "Bajada de precio", etiqueta: "alerta-" + a.alerta_id, url: "alertas.html", texto: `${a.rotulo}: ${euros(a, a.precio)} (tu objetivo: ${euros(a, a.precio_objetivo)})` };
+      const res = await Promise.all((subs || []).map(async (s): Promise<Resultado> => {
+        if (!aTiempo()) return "rechazado";   // el turno se acaba: ni se intenta
+        const como = await x.enviar(s, aviso);
+        if (como === "enviado") r.push++;
+        else if (como === "incierto") r.inciertas++;
+        // 404 y 410: el navegador ya no quiere avisos. La web la vuelve a registrar si sigue activa. Recién hecha, puede
+        // que el servicio de avisos todavía no la conozca (pasa con el de Google): se reintenta en la próxima.
+        else if (como === "caducado" && x.ahora() - Date.parse(s.creado_en) >= 10 * 60000) { await x.borrar(s.id); r.caducadas++; }
+        else r.fallidas++;
+        return como;
+      }));
+      if (res.includes("enviado")) { r.avisadas++; return cerrar(true); }
+      if (!res.includes("incierto")) return cerrar(false);   // seguro que no ha salido ninguno: vuelve a quedar pendiente
+    };
+
+    let hechas = 0;
+    for (; hechas < lista.length; hechas += AVISOS_POR_LOTE) {
+      if (x.ahora() >= x.limite) { r.avisos = "se ha acabado el tiempo: el resto, en la próxima ejecución"; break; }
+      const lote = lista.slice(hechas, hechas + AVISOS_POR_LOTE), desde = x.ahora();
+      // Comprueba que el turno sigue siendo suyo, lo renueva y reserva el lote: todo a la vez, en la base
+      const { data, error } = await x.rpc("reservar_avisos", { p_dueno: turno, p_avisos: lote.map((a) => ({ alerta_id: a.alerta_id, precio: a.precio })), p_segundos: TURNO_S });
+      if (error) {
+        x.anotar("reserva de avisos:", error.message);
+        r.avisos = /TURNO_PERDIDO/.test(error.message) ? "turno perdido: se para y sigue otra ejecución" : "no se han podido reservar: se reintentará";
+        break;
+      }
+      caduca = desde + TURNO_S * 1000;
+      const mias = new Set(data as string[]);
+      await Promise.all(lote.filter((a) => mias.has(a.alerta_id)).map(avisar));
+    }
+    r.pendientes = Math.max(0, lista.length - hechas);
+    return r;
+  } finally {
+    // también si algo ha fallado. Solo lo suelta quien lo tiene; si no se puede, caduca solo.
+    await x.rpc("soltar_turno", { p_nombre: "avisos", p_dueno: turno }).catch(() => {});
+  }
+}
+
+// Un envío, con un tiempo máximo de verdad: web-push solo mira si la conexión está parada, y una respuesta que
+// llega a cuentagotas podía durar para siempre. Al pasar el tiempo se corta la conexión.
+function mandarPush(s: Suscripcion, a: Aviso, espera = ESPERA_ENVIO): Promise<Resultado> {
+  let d;
+  try {
+    // "topic": si el móvil está apagado, el servicio de avisos solo guarda el último de cada alerta
+    d = webpush.generateRequestDetails({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_clave } }, JSON.stringify(a), { TTL: 6 * 3600, topic: a.etiqueta.replace(/[^0-9a-f]/g, "").slice(-32) });
+  } catch (err) { console.error("push: suscripción no válida:", (err as Error)?.message); return Promise.resolve("rechazado"); }
+  return new Promise((ok) => {
+    let conectada = false;
+    const fin = (r: Resultado, porque?: unknown) => { clearTimeout(reloj); if (r !== "enviado") console.error("push:", r, porque ?? ""); ok(r); };
+    const req = (d.endpoint.startsWith("https:") ? https : http).request(d.endpoint, { method: d.method, headers: d.headers as Record<string, string> }, (res) => {
+      const st = res.statusCode || 0; res.resume();
+      fin(st >= 200 && st < 300 ? "enviado" : st === 404 || st === 410 ? "caducado" : "rechazado", st);
+    });
+    const reloj = setTimeout(() => { fin("incierto", `sin respuesta en ${espera} ms`); req.destroy(); }, espera);
+    req.on("socket", (c) => { c.on("connect", () => (conectada = true)); });
+    // sin llegar a conectar es seguro que no ha salido; con la conexión hecha, no se sabe
+    req.on("error", (e: Error & { code?: string }) => fin(!conectada && /REFUSED|NOTFOUND|EAI_AGAIN|UNREACH/.test(e.code || "") ? "rechazado" : "incierto", e.code || e.message));
+    req.end(d.body);
+  });
+}
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
 
@@ -140,6 +249,11 @@ Deno.serve(async (req) => {
     global: { fetch: (u, op) => fetch(u, { ...op, signal: AbortSignal.timeout(125000) }) },   // publicar tiene 120 s; nada se queda esperando para siempre
   });
   const inicio = Date.now();
+  // programar_importacion.sql pregunta así si su secreto es el mismo que CRON_SECRET, antes de programar nada. No importa precios.
+  if ((await req.json().catch(() => null))?.comprobar === true) {
+    const { error } = await db.from("importaciones").select("id").limit(1);
+    return json({ comprobacion: "litrogo", base: !error, ...(error && { error: error.message }) }, error ? 500 : 200);
+  }
   const fallo = async (error: string, status: number) => {
     console.error("importar-precios:", error);
     const { error: e } = await db.from("importaciones").insert({ error: error.slice(0, 500) });
@@ -176,50 +290,19 @@ Deno.serve(async (req) => {
   }
   if (ePublicar) return abandonar("publicación: " + ePublicar.message);
 
-  // 3. Alertas cumplidas: solo se marcan como avisadas si el aviso ha salido de verdad.
-  //    Un fallo aquí no invalida los precios, que ya están publicados.
-  let avisadas = 0, push = 0, caducadas = 0, fallidas = 0, enOtra = false;
+  // 3. Alertas cumplidas. Un fallo aquí no invalida los precios, que ya están publicados.
+  let avisos = {};
   const vapidPub = Deno.env.get("VAPID_PUBLIC_KEY"), vapidPriv = Deno.env.get("VAPID_PRIVATE_KEY"), contacto = Deno.env.get("VAPID_CONTACTO");
   if (vapidPub && vapidPriv && contacto) {
-    webpush.setVapidDetails(contacto, vapidPub, vapidPriv);
-    // Si otra ejecución está enviando avisos, los manda ella: antes salían dos veces. El turno caduca a los 10 minutos.
-    const { data: turno, error: eTurno } = await db.rpc("tomar_turno", { p_nombre: "avisos", p_segundos: 600 });
-    if (eTurno) return fallo("turno de avisos: " + eTurno.message, 500);
-    enOtra = !turno;
-    const soltar = () => db.rpc("soltar_turno", { p_nombre: "avisos", p_dueno: turno });
-    const { error: eRearmar } = turno ? await db.rpc("rearmar_alertas") : { error: null };
-    if (eRearmar) console.error("rearmar alertas:", eRearmar.message);   // se rearmarán en la próxima
-    const { data: alertas, error } = turno ? await db.rpc("alertas_a_notificar") : { data: [], error: null };
-    if (error) { await soltar(); return fallo("alertas: " + error.message, 500); }
-    const euros = (n: number) => Number(n).toFixed(3).replace(".", ",");
-    const avisar = async (a: Alerta) => {
-      const { data: subs } = await db.from("suscripciones_push").select("endpoint, p256dh, auth_clave, creado_en").eq("usuario_id", a.usuario_id);
-      let enviada = false;
-      for (const s of subs || []) {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_clave } }, JSON.stringify({
-            titulo: "Bajada de precio", etiqueta: "alerta-" + a.alerta_id, url: "alertas.html",
-            texto: `${a.rotulo}: ${euros(a.precio)} €/L (tu objetivo: ${euros(a.precio_objetivo)} €/L)`,
-          }), { TTL: 6 * 3600, timeout: 10000 });
-          enviada = true; push++;
-        } catch (err) {
-          const codigo = (err as { statusCode?: number })?.statusCode;
-          // 404 y 410: el navegador ya no quiere avisos. La web la vuelve a registrar si sigue activa.
-          // Recién hecha, puede que el servicio de avisos todavía no la conozca (pasa con el de Google): se reintenta en la próxima.
-          const reciente = Date.now() - Date.parse(s.creado_en) < 10 * 60000;
-          if ((codigo === 404 || codigo === 410) && !reciente) { await db.from("suscripciones_push").delete().eq("endpoint", s.endpoint); caducadas++; }
-          else { fallidas++; console.error("push:", codigo ?? (err as Error)?.message); }
-        }
-      }
-      if (enviada) {
-        const { error: e } = await db.from("alertas").update({ ultimo_aviso_en: new Date().toISOString(), ultimo_precio: a.precio }).eq("id", a.alerta_id);
-        if (e) console.error("alerta avisada sin apuntar:", e.message);
-        avisadas++;
-      }
-    };
-    const lista = (alertas || []) as Alerta[];
-    for (let i = 0; i < lista.length; i += 10) await Promise.all(lista.slice(i, i + 10).map(avisar));   // de diez en diez
-    if (turno) await soltar();
+    try {
+      webpush.setVapidDetails(contacto, vapidPub, vapidPriv);
+      avisos = await enviarAvisos({
+        rpc: async (f, args) => await db.rpc(f, args),
+        suscripciones: async (u) => await db.from("suscripciones_push").select("id, endpoint, p256dh, auth_clave, creado_en").eq("usuario_id", u),
+        borrar: async (n) => { await db.from("suscripciones_push").delete().eq("id", n); },   // por id: si la misma se ha vuelto a registrar entre medias, no se toca
+        enviar: mandarPush, ahora: Date.now, limite: inicio + MAX_MS, anotar: console.error,
+      });
+    } catch (err) { return fallo("alertas: " + (err as Error).message, 500); }
   }
-  return json({ ok: true, fecha, descartadas, ...publicada, avisadas, push, caducadas, fallidas, ...(enOtra && { avisos: "los está enviando otra ejecución" }), ms: Date.now() - inicio });
+  return json({ ok: true, fecha, descartadas, ...publicada, avisadas: 0, push: 0, caducadas: 0, fallidas: 0, ...avisos, ms: Date.now() - inicio });
 });

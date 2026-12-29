@@ -14,6 +14,7 @@ export const MIGRACIONES = {
   atomica: "migraciones/20261230000001_importacion_atomica.sql",
   revision: "migraciones/20261231000001_revision_independiente.sql",
   auditoria: "migraciones/20270101000001_auditoria_final.sql",
+  final: "migraciones/20270102000001_correcciones_finales.sql",
 };
 
 export const REAL = process.env.PG_PRUEBAS || "";
@@ -43,7 +44,7 @@ async function nuevaBaseReal() {
   return new Postgres(u.href).abrir();
 }
 
-export async function crearBase({ refuerzo = true, atomica = true, revision = true, auditoria = true } = {}) {
+export async function crearBase({ refuerzo = true, atomica = true, revision = true, auditoria = true, final = true } = {}) {
   const pg = REAL ? await nuevaBaseReal() : new PGlite();
   await pg.exec(`
     do $$ begin create role anon nologin; exception when duplicate_object or unique_violation then null; end $$;
@@ -64,8 +65,12 @@ export async function crearBase({ refuerzo = true, atomica = true, revision = tr
   if (refuerzo && atomica) await pg.exec(leerSQL(MIGRACIONES.atomica));
   if (refuerzo && atomica && revision) await pg.exec(leerSQL(MIGRACIONES.revision));
   if (refuerzo && atomica && revision && auditoria) await pg.exec(leerSQL(MIGRACIONES.auditoria));
+  if (refuerzo && atomica && revision && auditoria && final) await pg.exec(leerSQL(MIGRACIONES.final));
   return new Base(pg);
 }
+
+/** Una base que ya existe, tal como está (para la imagen de Supabase). */
+export const abrirBase = async (url) => new Base(await new Postgres(url).abrir());
 
 export class Base {
   constructor(pg) { this.pg = pg; }
