@@ -4,10 +4,10 @@
   "description": "Solo para las pruebas: la web no necesita instalación ni compilación.",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 pruebas/unitarias.test.mjs pruebas/base-datos.test.mjs pruebas/estatico.test.mjs",
+    "test": "node --test \"pruebas/*.test.mjs\"",
     "test:api": "node --test pruebas/api-real.test.mjs",
     "test:funcion": "node --test pruebas/funcion-importar.test.mjs",
-    "test:web": "node --test --test-concurrency=1 pruebas/web.test.mjs pruebas/sincronizacion.test.mjs"
+    "test:web": "node --test pruebas/web.test.mjs pruebas/sincronizacion.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
