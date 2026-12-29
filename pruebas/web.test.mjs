@@ -196,10 +196,6 @@ test("un doble clic no crea dos alertas iguales, y otra distinta sí se puede", 
   const { p, fin } = await abrir("alertas.html"), n = () => p.evaluate(() => GR.alertas.todas().length); await espera(p, "#a-ayuda", "1,440"); await p.fill("#a-obj", "1.2"); await p.dblclick("#a-crear"); await espera(p, ".toast", "Ya tienes esa alerta"); assert.equal(await n(), 1);
   await p.fill("#a-obj", "1.3"); await p.click("#a-crear"); assert.equal(await n(), 2); await fin();
 });
-test("opiniones: se piden una sola vez, no cada vez que se refresca la página", async () => {
-  const { p, red, ctx } = await abrir("opiniones.html?estacion=3", { red: { demora: 1200, supabase: (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: "[]" }) } });
-  await espera(p, "#lista-opiniones", "Todavía no hay opiniones"); await p.waitForTimeout(2500); const q = red.peticiones.filter((u) => /opiniones_de/.test(u)); assert.equal(q.length, 1); await ctx.close();
-});
 test("el campo de dirección marca el foco", async () => {
   const { p, fin } = await abrir("buscador.html"); await p.focus("#direccion"); assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector(".campo-dir")).boxShadow), "none"); await fin();
 });

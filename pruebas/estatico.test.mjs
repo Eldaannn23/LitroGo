@@ -65,3 +65,10 @@ test("el service worker guarda archivos que existen y no toca los precios", () =
   for (const f of base) assert.ok(existsSync(f), f);
   assert.match(sw, /u\.origin !== location\.origin\) return/);
 });
+test("la guía de Supabase coincide con los archivos: todas las migraciones, en orden, y todos los secretos", async () => {
+  const { readdirSync } = await import("node:fs"), guia = leer("supabase/LEEME.md"), paso = guia.split("\n").find((l) => l.startsWith("2. **Crea las tablas**")), m = readdirSync(new URL("../supabase/migraciones/", import.meta.url)).sort();
+  assert.deepEqual([...paso.matchAll(/migraciones\/([\w]+\.sql)/g)].map((x) => x[1]), m, "paso 2"); assert.ok(paso.includes("ejecuta solo estos cinco") && m.length === 5);
+  for (const f of m) assert.ok(guia.includes(`| \`migraciones/${f}\` |`), f + " no está en la tabla");
+  for (const x of new Set([...guia.matchAll(/`((?:migraciones|functions)\/[\w./-]+|[\w]+\.sql)`/g)].map((x) => x[1]))) leer("supabase/" + x); // existen
+  for (const [, v] of leer("supabase/functions/importar-precios/index.ts").matchAll(/env\.get\("(\w+)"\)/g)) if (!/^(SUPABASE_|MINISTERIO_API|MIN_ESTACIONES|LOTE)/.test(v)) assert.ok(guia.includes("`" + v + "`"), v + " no está en la guía");
+});

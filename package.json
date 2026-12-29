@@ -9,6 +9,7 @@
     "test:seguridad": "node --test pruebas/seguridad.test.mjs",
     "test:web": "node --test pruebas/web.test.mjs pruebas/sincronizacion.test.mjs",
     "test:api": "node --test pruebas/con-internet/servicios.test.mjs",
+    "test:importacion": "node --test pruebas/con-internet/importacion-real.test.mjs",
     "test:supabase": "node --test pruebas/con-internet/supabase.test.mjs",
     "test:publicada": "node --test pruebas/con-internet/publicada.test.mjs",
     "test:push": "node --test pruebas/con-internet/push.test.mjs",

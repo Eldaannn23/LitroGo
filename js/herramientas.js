@@ -484,7 +484,7 @@
       catch (err) { GR.toast("No se pudo hacer", err.message, "error", 7000); }
       pintarOpiniones();
     });
-    window.addEventListener("cambiosesion", opinionesSiCambia);
+    window.addEventListener("cambiosesion", pintarOpiniones);
     GR.mejorarSelector($("#o-est"));
     let elegidaOp = false;
     $("#o-est").addEventListener("change", () => { elegidaOp = true; });
@@ -501,15 +501,11 @@
   function refrescarOpiniones() {
     const param = new URLSearchParams(location.search).get("estacion");
     $("#o-est").innerHTML = opcionesEstaciones(param || $("#o-est").value);
-    opinionesSiCambia();
+    pintarOpiniones();
   }
-  /* La página se refresca al llegar los precios y la sesión: solo se vuelven a pedir si cambia la gasolinera o la cuenta */
-  let turnoOp = 0, opPedidas = "";
-  const claveOp = () => $("#o-est").value + "|" + (GR.nube?.usuario()?.id || "");
-  function opinionesSiCambia() { if (claveOp() !== opPedidas) pintarOpiniones(); }
+  let turnoOp = 0;
   async function pintarOpiniones() {
     const id = $("#o-est").value, turno = ++turnoOp;
-    opPedidas = claveOp();
     let l = id ? GR.opiniones.de(id) : [];
     let media = GR.opiniones.media(id), caido = false;
     if (id && GR.nube?.configurada) {
@@ -520,7 +516,6 @@
         else caido = true;
       } catch (err) { console.warn(err); if (turno !== turnoOp) return; caido = true; }
     }
-    if (caido) opPedidas = "";   // la próxima vez se vuelve a intentar
     $("#o-resumen").innerHTML = id ? `<div class="resumen-op"><div class="nota-media">${media ? media.toFixed(1).replace(".", ",") : "--"}</div>
       <div>${GR.estrellasHTML(media || 0, false)}<div style="color:var(--texto-3);font-size:.85rem">${l.length} ${l.length === 1 ? "opinión" : "opiniones"}</div></div></div>` : "";
     $("#lista-opiniones").innerHTML = !id ? "" : l.length

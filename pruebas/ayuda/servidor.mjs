@@ -8,7 +8,7 @@ const q = (n) => { if (!/^[a-z_0-9]+$/.test(n)) throw new Error("nombre no váli
 
 export async function crearServidor(base) {
   const claves = new Map(); // correo → { id, contrasena }
-  const peticiones = [];
+  const peticiones = [], autores = []; // autores[i]: usuario que hizo peticiones[i], para pruebas que van a la vez
   // fallar(ruta) → true responde 503 sin ejecutar nada; demora(metodo, ruta) → ms que tarda en ejecutarse, aunque
   // el navegador ya se haya cansado de esperar (como un servidor de verdad); trasEjecutar(metodo, ruta) → true pierde la respuesta
   const estado = { caido: false, fallar: null, confirmar: false, demora: null, trasEjecutar: null };
@@ -30,7 +30,7 @@ export async function crearServidor(base) {
     let txt = ""; for await (const t of req) txt += t;
     const cuerpo = txt ? JSON.parse(txt) : null;
     const u = new URL(req.url, "http://x"), yo = quien(req);
-    peticiones.push(`${req.method} ${u.pathname}`);
+    peticiones.push(`${req.method} ${u.pathname}`); autores.push(yo.uid);
     if (estado.fallar?.(u.pathname)) return fin(503, { code: "503", message: "fallo provocado" });
     const espera = estado.demora?.(req.method, u.pathname, cuerpo); if (espera) await new Promise((ok) => setTimeout(ok, espera));
     try {
@@ -107,5 +107,5 @@ export async function crearServidor(base) {
     } catch (e) { return fin(e.code === "42501" ? 403 : 400, { code: e.code, message: e.message }); }
   });
   await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
-  return { sesion, claves, url: `http://127.0.0.1:${servidor.address().port}`, claveServidor: CLAVE_SERVIDOR, peticiones, estado, cerrar: () => { servidor.closeAllConnections(); servidor.close(); } };
+  return { sesion, claves, url: `http://127.0.0.1:${servidor.address().port}`, claveServidor: CLAVE_SERVIDOR, peticiones, autores, estado, cerrar: () => { servidor.closeAllConnections(); servidor.close(); } };
 }
