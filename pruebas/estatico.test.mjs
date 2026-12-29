@@ -38,9 +38,9 @@ test("sin código en línea y con política de contenido en todas las páginas",
   for (const f of completas) assert.match(leer(f), /Content-Security-Policy" content="default-src 'self'; script-src 'self' (?!.*unsafe-inline[^;]*;.*script)/, f);
   for (const f of ["js/comun.js", "js/ui.js", "js/herramientas.js", "js/principal.js", "js/nube.js"]) assert.ok(!/\beval\(|new Function|document\.write/.test(leer(f)), f);
 });
-test("no hay secretos en los archivos ni en el historial de git", () => {
+test("no hay secretos en los archivos ni en el historial de git", { skip: !existsSync(".git") && "no es un repositorio git" }, () => {
   const malo = /sb_secret_[A-Za-z0-9_]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}/;
-  const lista = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter((f) => f && existsSync(f) && !/\.(png|svg)$|package-lock/.test(f));
+  const lista = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter((f) => f && existsSync(f) && !/\.(png|svg|woff2)$|package-lock/.test(f));
   for (const f of lista) assert.ok(!malo.test(leer(f)), "posible secreto en " + f);
   assert.ok(!malo.test(execFileSync("git", ["log", "-p", "--all", "--", ".", ":!package-lock.json"], { encoding: "utf8", maxBuffer: 1 << 28 })), "posible secreto en el historial");
 });
@@ -78,4 +78,18 @@ test("el service worker guarda archivos que existen y no toca los precios", () =
   const sw = leer("sw.js"), base = JSON.parse(sw.match(/const BASE = (\[[\s\S]*?\]);/)[1]);
   for (const f of base) assert.ok(existsSync(f), f);
   assert.match(sw, /u\.origin !== location\.origin\) return/);
+});
+test("privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos", () => {
+  const h = leer("privacidad.html"), pendientes = h.match(/class="pendiente">\[PENDIENTE/g) || [];
+  assert.ok(!pendientes.length || /Borrador sin validez legal/.test(h));
+  const nombres = { "energia.serviciosmin.gob.es": "Ministerio", "sedeaplicaciones.minetur.gob.es": "Ministerio", "router.project-osrm.org": "OSRM", "nominatim.openstreetmap.org": "Nominatim", "photon.komoot.io": "Photon", "ipwho.is": "ipwho.is", "get.geojs.io": "GeoJS", "ipapi.co": "ipapi.co",
+    "tiles.openfreemap.org": "OpenFreeMap", "server.arcgisonline.com": "Esri", "cdn.jsdelivr.net": "jsDelivr", "unpkg.com": "unpkg", "*.supabase.co": "Supabase", "www.google.com": "Google", "maps.google.com": "Google", "*.gstatic.com": "Google" };
+  for (const f of completas) for (const [, host] of leer(f).match(/Content-Security-Policy" content="([^"]+)/)[1].matchAll(/https:\/\/([^\s;/]+)/g)) {
+    assert.ok(nombres[host], `${f}: la política de contenido permite ${host} y nadie lo explica`); assert.ok(h.includes(nombres[host]), host + " no figura en privacidad.html");
+  }
+});
+test("la función del servidor y la web usan versiones fijas", () => {
+  for (const [, v] of leer("supabase/functions/importar-precios/index.ts").matchAll(/from "(?:npm|jsr):([^"]+)"/g)) assert.match(v, /@\d+\.\d+\.\d+$/);
+  const paq = JSON.parse(leer("package.json")).devDependencies, js = leer("js/principal.js") + leer("js/nube.js");
+  for (const n of ["leaflet", "maplibre-gl", "@maplibre/maplibre-gl-leaflet"]) assert.ok(js.includes(`${n}@${paq[n]}/`), n); assert.ok(js.includes(`version: "${paq["@supabase/supabase-js"]}"`));
 });

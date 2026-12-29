@@ -9,7 +9,7 @@ const q = (n) => { if (!/^[a-z_0-9]+$/.test(n)) throw new Error("nombre no váli
 export async function crearServidor(base) {
   const claves = new Map(); // correo → { id, contrasena }
   const peticiones = [];
-  const estado = { caido: false };
+  const estado = { caido: false, fallar: null, confirmar: false }; // fallar(ruta) → true responde 503 sin ejecutar nada
   const sesion = (id, email) => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const user = { id, email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
@@ -29,6 +29,7 @@ export async function crearServidor(base) {
     const cuerpo = txt ? JSON.parse(txt) : null;
     const u = new URL(req.url, "http://x"), yo = quien(req);
     peticiones.push(`${req.method} ${u.pathname}`);
+    if (estado.fallar?.(u.pathname)) return fin(503, { code: "503", message: "fallo provocado" });
     try {
       if (u.pathname.startsWith("/auth/v1/")) {
         const r = u.pathname.slice(9);
@@ -36,11 +37,23 @@ export async function crearServidor(base) {
           if (claves.has(cuerpo.email)) return fin(422, { code: 422, error_code: "user_already_exists", msg: "User already registered" });
           const { rows } = await base.admin("insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id", [cuerpo.email, cuerpo.data || {}]);
           claves.set(cuerpo.email, { id: rows[0].id, contrasena: cuerpo.password });
+          if (estado.confirmar) { claves.get(cuerpo.email).pendiente = true; return fin(200, sesion(rows[0].id, cuerpo.email).user); }
           return fin(200, sesion(rows[0].id, cuerpo.email));
         }
+        if (r === "admin/users" && yo.rol === "service_role") {
+          const { rows } = await base.admin("insert into auth.users (email) values ($1) returning id", [cuerpo.email]);
+          claves.set(cuerpo.email, { id: rows[0].id, contrasena: cuerpo.password });
+          return fin(200, sesion(rows[0].id, cuerpo.email).user);
+        }
+        if (r.startsWith("admin/users/") && yo.rol === "service_role") {
+          const { rows } = await base.admin(`${req.method === "DELETE" ? "delete" : "select id, email"} from auth.users where id = $1${req.method === "DELETE" ? " returning id" : ""}`, [r.slice(12)]);
+          return rows.length ? fin(200, rows[0]) : fin(404, { code: 404, error_code: "user_not_found", msg: "User not found" });
+        }
+        if (r === "user" && req.method === "PUT" && yo.uid) { const c = claves.get(yo.email); if (c.contrasena === cuerpo.password) return fin(422, { code: 422, error_code: "same_password", msg: "New password should be different from the old password." }); c.contrasena = cuerpo.password; return fin(200, sesion(yo.uid, yo.email).user); }
         if (r === "token") {
           const c = claves.get(cuerpo.email);
           if (!c || c.contrasena !== cuerpo.password) return fin(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+          if (c.pendiente) return fin(400, { code: 400, error_code: "email_not_confirmed", msg: "Email not confirmed" });
           return fin(200, sesion(c.id, cuerpo.email));
         }
         if (r === "user" && yo.uid) return fin(200, sesion(yo.uid, yo.email).user);
@@ -86,5 +99,5 @@ export async function crearServidor(base) {
     } catch (e) { return fin(e.code === "42501" ? 403 : 400, { code: e.code, message: e.message }); }
   });
   await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
-  return { url: `http://127.0.0.1:${servidor.address().port}`, claveServidor: CLAVE_SERVIDOR, peticiones, estado, cerrar: () => { servidor.closeAllConnections(); servidor.close(); } };
+  return { sesion, claves, url: `http://127.0.0.1:${servidor.address().port}`, claveServidor: CLAVE_SERVIDOR, peticiones, estado, cerrar: () => { servidor.closeAllConnections(); servidor.close(); } };
 }

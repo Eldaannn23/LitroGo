@@ -6,7 +6,7 @@ import { crearBase, estacion, MIGRACIONES } from "./ayuda/base.mjs";
 
 let b, ana, beto, carla, dani;
 const cuenta = async (sql, p) => Number((await b.admin(sql, p)).rows[0].count);
-const importar = (lista, fecha = "now()") => b.servidor(`select public.importar_precios($1, ${fecha}) as n`, [JSON.stringify(lista)]);
+const importar = (lista, fecha = "now()") => b.importar(lista, fecha);
 const opinar = (u, g, t = "Un comentario suficientemente largo", n = 4) =>
   b.user(u, "insert into opiniones (gasolinera_id, valoracion, comentario) values ($1, $2, $3) returning id", [String(g), n, t]);
 
@@ -31,14 +31,14 @@ test("todas las tablas tienen RLS y anon no puede escribir en ninguna", async ()
   const { rows } = await b.admin(`select c.relname as t, c.relrowsecurity as rls,
       has_table_privilege('anon', c.oid, 'insert') or has_table_privilege('anon', c.oid, 'update') or has_table_privilege('anon', c.oid, 'delete') as escribe
     from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'`);
-  assert.ok(rows.length >= 19);
+  assert.ok(rows.length >= 21);
   for (const r of rows) { assert.ok(r.rls, r.t + " sin RLS"); assert.equal(r.escribe, false, r.t); }
 });
 
 test("las funciones del servidor rechazan a visitantes y usuarios", async () => {
   for (const [rol, uid] of [["anon", null], ["authenticated", ana]]) {
-    for (const sql of ["select importar_precios('[]', now())", "select * from alertas_a_notificar()", "select rearmar_alertas()",
-      "select cerrar_importacion(now(), 1, 1)", "select * from importaciones", "select * from registro_opiniones"]) {
+    for (const sql of ["select iniciar_importacion(now(), 1, 1)", "select cargar_lote(gen_random_uuid(), 1, '[]')", "select publicar_importacion(gen_random_uuid())", "select descartar_importacion(gen_random_uuid())", "select * from alertas_a_notificar()", "select rearmar_alertas()",
+      "select * from importaciones", "select * from importaciones_en_curso", "select * from importaciones_lotes", "select * from registro_opiniones"]) {
       await assert.rejects(b.como(rol, uid, sql), /permission denied/, `${rol}: ${sql}`);
     }
   }
@@ -89,7 +89,7 @@ test("inyección SQL: los parámetros se tratan como datos", async () => {
   const malo = "1' or '1'='1'; drop table opiniones; --";
   assert.equal((await b.anon("select * from opiniones_de($1)", [malo])).rows.length, 0);
   assert.equal((await b.anon("select * from gasolineras_cercanas(40.4, -3.7, 10, $1)", [malo])).rows.length, 0);
-  await assert.rejects(importar([estacion(malo, { g95: 1.5 }, { lat: 40.4 })]), /check constraint/);
+  await assert.rejects(importar([...Array.from({ length: 12 }, (_, i) => estacion(i + 1)), estacion(malo, { g95: 1.5 }, { lat: 40.4 })]), /check constraint/);
   assert.ok((await cuenta("select count(*) from opiniones")) >= 1);
 });
 
@@ -137,6 +137,17 @@ test("límites de cuenta gratuita, también reactivando alertas", async () => {
   await assert.rejects(b.user(u, "update alertas set estado = 'activa'"), /LIMITE_PLAN/);
   for (let i = 1; i <= 10; i++) await b.user(u, "insert into favoritos (gasolinera_id) values ($1)", [String(i)]);
   await assert.rejects(b.user(u, "insert into favoritos (gasolinera_id) values ('11')"), /LIMITE_PLAN/);
+  const coche = () => b.user(u, "insert into vehiculos (marca, modelo, combustible_id) values ('Seat', 'Ibiza', 'g95')");
+  await coche(); await coche(); await assert.rejects(coche(), /LIMITE_PLAN/);
+  // varias filas en una sola petición tampoco se cuelan
+  const v = await b.usuario("limites2@prueba.test");
+  await assert.rejects(b.user(v, "insert into favoritos (gasolinera_id) select id from gasolineras"), /LIMITE_PLAN/);
+  assert.equal((await b.user(v, "select * from favoritos")).rows.length, 0);
+  await b.admin(`insert into repostajes (usuario_id, combustible_id, litros, precio_litro, importe_total) select '${v}', 'g95', 10, 1.5, 15 from generate_series(1, 5000)`);
+  await assert.rejects(b.user(v, "insert into repostajes (combustible_id, litros, precio_litro, importe_total) values ('g95', 10, 1.5, 15)"), /LIMITE_REPOSTAJES/);
+  // el premium caducado vuelve a los límites normales
+  await b.admin(`update perfiles set tipo_cuenta = 'premium', premium_hasta = now() + interval '1 day' where id = '${u}'`); await coche();
+  await b.admin(`update perfiles set premium_hasta = now() - interval '1 day' where id = '${u}'`); await assert.rejects(coche(), /LIMITE_PLAN/);
 });
 
 test("push: solo servicios de navegadores (SSRF) y traspaso con las claves", async () => {
@@ -169,38 +180,97 @@ test("consumo real con repostajes parciales y gasto mensual en hora española", 
 
 test("importación: duplicados, precios que cambian, historial y datos antiguos", async () => {
   const x = await crearBase();
-  const imp = (l, f) => x.servidor(`select importar_precios($1, ${f}) as n`, [JSON.stringify(l)]);
   const n = async (sql) => Number((await x.admin(sql)).rows[0].count);
-  await imp([estacion(1), estacion(1), estacion(2)], "now() - interval '3 hours'");
+  await x.importar([estacion(1), estacion(1), estacion(2)], "now() - interval '3 hours'");
   assert.equal(await n("select count(*) from gasolineras"), 2);
   assert.equal(await n("select count(*) from historial_precios"), 4);
-  await imp([estacion(1), estacion(2)], "now() - interval '2 hours'");
+  assert.equal((await x.importar([estacion(1), estacion(2)], "now() - interval '2 hours'")).cambios, 0);
   assert.equal(await n("select count(*) from historial_precios"), 4, "sin cambio de precio no crece el historial");
-  await imp([estacion(1, { g95: 1.45 }), estacion(2)], "now() - interval '1 hour'");
-  assert.equal(await n("select count(*) from historial_precios"), 5);
-  assert.equal(await n("select count(*) from precios_actuales where gasolinera_id = '1'"), 1, "deja de vender diésel");
-  await assert.rejects(imp([estacion(1, { g95: 1.1 })], "now() - interval '5 days'"), /DATOS_ANTIGUOS/);
-  await assert.rejects(imp([estacion(1)], "null"), /FECHA_NO_VALIDA/);
-  await assert.rejects(imp([estacion(1)], "now() + interval '2 days'"), /FECHA_NO_VALIDA/);
-  // gasolinera desaparecida: no se retira con una lista corta; sí con una completa
-  await x.admin("update gasolineras set actualizado_en = now() - interval '2 days' where id = '2'");
-  assert.equal((await x.servidor("select cerrar_importacion(now(), 1, 0) as r")).rows[0].r, 0);
-  assert.equal((await x.servidor("select cerrar_importacion(now(), 2, 0) as r")).rows[0].r, 1);
-  assert.equal(await n("select count(*) from gasolineras where activa"), 1);
-  assert.equal(await n("select count(*) from precios_actuales where gasolinera_id = '2'"), 0);
-  assert.ok((await n("select count(*) from historial_precios where gasolinera_id = '2'")) > 0, "el historial se conserva");
+  const r = await x.importar([estacion(1, { g95: 1.45, diesel: 1.4, glp: 0.9 }), estacion(2, { diesel: 1.4 })], "now() - interval '1 hour'");
+  assert.equal(r.cambios, 2);
+  assert.equal(await n("select count(*) from historial_precios"), 6);
+  assert.equal(await n("select count(*) from precios_actuales where gasolinera_id = '2'"), 1, "deja de vender gasolina");
+  await assert.rejects(x.importar([estacion(1), estacion(2)], "now() - interval '5 days'"), /DATOS_ANTIGUOS/);
+  await assert.rejects(x.importar([estacion(1), estacion(2)], "null"), /FECHA_NO_VALIDA/);
+  await assert.rejects(x.importar([estacion(1), estacion(2)], "now() + interval '1 hour'"), /FECHA_NO_VALIDA/);
+});
+
+const lista = (n, precio) => Array.from({ length: n }, (_, i) => estacion(i + 1, { g95: precio, diesel: precio }));
+const foto = async (x) => (await x.admin("select combustible_id, precio::text, count(*)::int n, count(distinct fecha_ministerio)::int fechas from precios_actuales group by 1, 2 order by 1, 2")).rows;
+
+test("así fallaba antes: con lotes sueltos, un corte deja precios mezclados", async () => {
+  const x = await crearBase({ atomica: false });
+  const imp = (l, f) => x.servidor(`select importar_precios($1, ${f})`, [JSON.stringify(l)]);
+  await imp(lista(4, 1.5), "now() - interval '1 hour'");
+  await imp(lista(4, 1.3).slice(0, 2), "now()");                       // llega el lote 1 y el 2 se pierde
+  assert.deepEqual((await foto(x)).filter((f) => f.combustible_id === "g95").map((f) => [f.precio, f.n]), [["1.300", 2], ["1.500", 2]]);
+});
+
+test("importación de todo o nada: un fallo en cualquier punto deja intacta la anterior", async () => {
+  const x = await crearBase(), sql = (q, p) => x.servidor(q, p);
+  await x.importar(lista(6, 1.5), "now() - interval '1 hour'", 2);
+  const antes = JSON.stringify(await foto(x)), hist = (await x.admin("select count(*)::int n from historial_precios")).rows[0].n;
+  const igual = async (caso) => { assert.equal(JSON.stringify(await foto(x)), antes, caso); assert.equal((await x.admin("select count(*)::int n from historial_precios")).rows[0].n, hist, caso); };
+  const abrir = async () => (await sql("select iniciar_importacion(now(), 3, 6) id")).rows[0].id;
+  const cargar = (id, k, l = lista(6, 1.3).slice((k - 1) * 2, k * 2)) => sql("select cargar_lote($1, $2, $3)", [id, k, JSON.stringify(l)]);
+  const publicar = (id) => sql("select publicar_importacion($1)", [id]);
+  for (const llegan of [[], [1], [1, 2], [1, 3], [2, 3]]) {
+    const id = await abrir(); for (const k of llegan) await cargar(id, k);
+    await igual("en espera no se ve nada: " + llegan); await assert.rejects(publicar(id), /IMPORTACION_INCOMPLETA/); await igual("lotes " + llegan);
+  }
+  let id = await abrir(); await cargar(id, 1); await cargar(id, 2); await cargar(id, 3, [estacion(5)]);
+  await assert.rejects(publicar(id), /5 de 6 estaciones/); await igual("lote recortado");
+  // el último lote trae una fila imposible: ya se habrían escrito las anteriores, y se deshace todo
+  id = await abrir(); await cargar(id, 1); await cargar(id, 2); await cargar(id, 3, [estacion(5, { g95: 1.3 }), estacion(6, { g95: 1.3 }, { lat: 80 })]);
+  await assert.rejects(publicar(id), /check constraint|LISTA_CORTA/); await igual("fila imposible");
+  await cargar(id, 3, [estacion(5, { g95: 1.3, diesel: 1.3 }), estacion(6, { g95: 1.3, diesel: 1.3 }, { lat: 80 })]);
+  await assert.rejects(publicar(id), /check constraint/); await igual("fila imposible, todos los precios");
+  // al reenviar el lote bueno se publica entera, y una segunda vez ya no existe
+  await cargar(id, 3); await publicar(id);
+  assert.deepEqual((await foto(x)).map((f) => [f.combustible_id, f.precio, f.n, f.fechas]), [["diesel", "1.300", 6, 1], ["g95", "1.300", 6, 1]]);
+  await assert.rejects(publicar(id), /IMPORTACION_DESCONOCIDA/);
+  assert.equal((await x.admin("select count(*)::int n from importaciones_lotes where importacion_id = $1", [id])).rows[0].n, 0);
+});
+
+test("importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta", async () => {
+  const x = await crearBase(); await x.importar(lista(20, 1.5), "now() - interval '1 hour'");
+  const antes = JSON.stringify(await foto(x));
+  await assert.rejects(x.importar(lista(17, 1.3)), /LISTA_CORTA/);
+  await assert.rejects(x.importar(lista(20, 1.3).map((e) => ({ ...e, precios: { g95: 1.3 } }))), /LISTA_CORTA/, "se ha quedado sin diésel");
+  assert.equal(JSON.stringify(await foto(x)), antes);
+  await x.admin("update importaciones set creado_en = now() - interval '3 days'"); await x.importar(lista(17, 1.3));
+});
+
+test("gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda", async () => {
+  const x = await crearBase(), n = async (q) => Number((await x.admin(q)).rows[0].count);
+  await x.importar(lista(20, 1.5), "now() - interval '2 hours'"); await x.importar(lista(19, 1.5), "now() - interval '1 hour'");
+  assert.equal(await n("select count(*) from precios_actuales where gasolinera_id = '20'"), 0);
+  assert.equal(await n("select count(*) from gasolineras where activa"), 20);
+  await x.importar(lista(20, 1.5), "now() - interval '30 minutes'");
+  assert.equal(await n("select count(*) from historial_precios where gasolinera_id = '20'"), 2, "vuelve con el mismo precio: no es un cambio");
+  await x.importar(lista(19, 1.5)); await x.admin("update gasolineras set actualizado_en = now() - interval '2 days' where id = '20'"); assert.equal((await x.importar(lista(19, 1.5))).retiradas, 1);
+  assert.equal(await n("select count(*) from historial_precios where gasolinera_id = '20'"), 2);
+});
+
+test("importación del tamaño real: 11.500 gasolineras en 6 lotes", async () => {
+  const x = await crearBase(), t = Date.now();
+  const l = (p) => Array.from({ length: 11500 }, (_, i) => estacion(i + 1, { g95: p, diesel: p, dieselp: p, glp: 0.9 }, { lat: 36 + (i % 700) / 100 }));
+  await x.importar(l(1.5), "now() - interval '1 hour'"); const r = await x.importar(l(1.49));
+  assert.equal(r.estaciones, 11500); assert.equal(r.cambios, 23000); assert.equal((await foto(x)).every((f) => f.fechas === 1), true);
+  console.log(`   dos importaciones completas en ${Date.now() - t} ms (PostgreSQL en WebAssembly)`);
 });
 
 test("alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube", async () => {
   const x = await crearBase(); const u = await x.usuario("alerta@prueba.test");
   let horas = 9;
-  const imp = (p) => x.servidor(`select importar_precios($1, now() - interval '${horas--} hours')`, [JSON.stringify([estacion(1, { g95: p })])]);
+  const imp = (p) => x.importar([estacion(1, { g95: p })], `now() - interval '${horas--} hours'`);
   const avisos = async () => (await x.servidor("select * from alertas_a_notificar()")).rows;
   const avisar = (p) => x.servidor("update alertas set ultimo_aviso_en = now() - interval '4 hours', ultimo_precio = $1", [p]);
   await imp(1.5);
   await x.user(u, "insert into alertas (tipo, lat, lon, radio_km, combustible_id, precio_objetivo) values ('zona', 40.4, -3.7, 10, 'g95', 1.45)");
   assert.equal((await avisos()).length, 0);
-  await imp(1.44); assert.equal((await avisos()).length, 1);
+  await imp(1.44); assert.equal((await avisos()).length, 0, "sin ningún dispositivo con avisos no ocupa sitio");
+  await x.user(u, "select registrar_push('https://fcm.googleapis.com/fcm/send/x', 'p', 'a')"); assert.equal((await avisos()).length, 1);
   await avisar(1.44); assert.equal((await avisos()).length, 0, "mismo precio: no se repite");
   await imp(1.42); assert.equal((await avisos()).length, 1, "baja más");
   await avisar(1.42); await imp(1.6); await x.servidor("select rearmar_alertas()");
@@ -225,9 +295,10 @@ test("RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro", async 
 test("la migración de refuerzo se puede repetir y el reinicio deja todo limpio", async () => {
   const sql = (r) => readFileSync(new URL("../supabase/" + r, import.meta.url), "utf8");
   const x = await crearBase();
-  await x.pg.exec(sql(MIGRACIONES.refuerzo));
+  await x.pg.exec(sql(MIGRACIONES.refuerzo)); await x.pg.exec(sql(MIGRACIONES.atomica)); await x.pg.exec(sql(MIGRACIONES.atomica));
+  assert.equal(Number((await x.admin("select count(*) from pg_proc where proname in ('importar_precios', 'cerrar_importacion')")).rows[0].count), 0);
   await x.pg.exec(sql("reiniciar_esquema.sql"));
   const { rows } = await x.admin("select (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r','v')) + (select count(*) from pg_proc where pronamespace = 'public'::regnamespace) as n");
   assert.equal(Number(rows[0].n), 0);
-  await x.pg.exec(sql(MIGRACIONES.inicial)); await x.pg.exec(sql("semillas.sql")); await x.pg.exec(sql(MIGRACIONES.refuerzo));
+  await x.pg.exec(sql(MIGRACIONES.inicial)); await x.pg.exec(sql("semillas.sql")); await x.pg.exec(sql(MIGRACIONES.refuerzo)); await x.pg.exec(sql(MIGRACIONES.atomica));
 });

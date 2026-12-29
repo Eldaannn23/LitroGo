@@ -134,14 +134,14 @@
 
   /* ---------- Fecha de los datos en cualquier página, y aviso si no son de ahora ---------- */
   window.addEventListener("datoscargados", (ev) => {
-    const { fecha, instante, sinConexion } = ev.detail, { estado, horas } = GR.calc.antiguedad(instante);
+    const { fecha, instante, sinConexion, refrescando } = ev.detail, { estado, horas } = GR.calc.antiguedad(instante);
     const el = document.getElementById("fecha-datos");
-    if (el) { el.textContent = "Precios oficiales del " + fecha.replace(/:\d\d$/, ""); el.parentElement.classList.toggle("retrasado", estado !== "actual"); }
+    if (el) { el.textContent = "Precios oficiales del " + fecha.replace(/:\d\d$/, "") + (refrescando && estado !== "actual" ? " · actualizando…" : ""); el.parentElement.classList.toggle("retrasado", estado !== "actual"); }
     let av = document.getElementById("aviso-datos");
     if (estado === "actual" && !sinConexion) { av?.remove(); return; }
     if (estado === "retrasado" && !sinConexion) return; // la fecha en ámbar basta mientras llega lo nuevo
     if (!av) { av = document.createElement("div"); av.id = "aviso-datos"; av.className = "aviso-datos"; av.setAttribute("role", "status"); document.querySelector("main").prepend(av); }
-    av.innerHTML = `<div class="contenedor">${icono("info")}<span><b>Estos precios no son de ahora.</b> El Ministerio no responde, así que enseñamos los últimos que tenemos, de hace ${horas < 1.5 ? "una hora" : horas < 48 ? Math.round(horas) + " horas" : Math.round(horas / 24) + " días"}. Compruébalos antes de ir.</span></div>`;
+    av.innerHTML = `<div class="contenedor">${icono("info")}<span><b>Estos precios no son de ahora.</b> ${sinConexion ? "No hemos podido conectar con el Ministerio, así que enseñamos los últimos que tenemos" : "Son los últimos que ha publicado el Ministerio"}, de hace ${horas < 1.5 ? "una hora" : horas < 48 ? Math.round(horas) + " horas" : Math.round(horas / 24) + " días"}. Compruébalos antes de ir.</span></div>`;
   });
 
   /* ---------- Estado de la sesión en la cabecera ---------- */

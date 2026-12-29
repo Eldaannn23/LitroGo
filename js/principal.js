@@ -261,8 +261,11 @@
     $("#f-marca").innerHTML = '<option value="">Todas las marcas</option>' + [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([m, c]) => `<option value="${esc(m)}" ${m === estado.marca ? "selected" : ""}>${esc(m)} (${c})</option>`).join("");
   }
+  /* Las de venta restringida (cooperativas, flotas) se enseñan marcadas, pero no cuentan como "la más
+     barata" ni en la media: la mayoría de la gente no puede repostar en ellas. */
+  const publicas = (l) => { const p = l.filter((e) => e.tipoVenta !== "R"); return p.length ? p : l; };
   /** Resultados después de aplicar los filtros de marca y horario. */
-  const visibles = () => estado.resultados.filter((e) => (!estado.marca || e.rotulo.toUpperCase() === estado.marca) && (!estado.soloAbiertas || GR.calc.abierta(e.horario) === true));
+  const visibles = () => estado.resultados.filter((e) => (!estado.marca || e.rotulo.toUpperCase() === estado.marca) && (!estado.soloAbiertas || GR.abiertaAhora(e) === true));
 
   /* ---------- Datos ---------- */
   async function buscarDesde(origen, mantenerVista = false) {
@@ -281,7 +284,7 @@
 
   function pintarFallo(err) {
     const fuera = err.message === "FUERA_DE_ESPANA";
-    estado.resultados = []; pintarStats([]); pintarMapa();
+    estado.resultados = []; estado.faltan = []; pintarFaltan(); pintarStats([]); pintarMapa();
     $("#lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>${fuera ? "Ese punto está fuera de España" : "No se pudieron descargar los precios"}</h3>
       <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos."}</p>
       ${fuera ? "" : '<p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="reintentar" type="button">Reintentar</button></p>'}</div>`;
@@ -305,7 +308,7 @@
   async function calcular(mantenerVista = false) {
     const turno = ++turnoCalculo, o = estado.origen, c = estado.combustible, radio = estado.radio;
     let dat;
-    try { dat = await GR.datosZona(o.lat, o.lon, radio); }
+    try { dat = await GR.datosZona(o.lat, o.lon, radio, { parcial: true }); }
     catch (err) { console.warn("Precios:", err.message); if (turno === turnoCalculo) pintarFallo(err); return; }
     if (turno !== turnoCalculo) return; // mientras tanto se ha elegido otro punto, combustible o radio
     const lista = [];
@@ -317,8 +320,8 @@
     // las rutas ya calculadas solo valen si el punto de partida es el mismo
     if (mantenerVista && origenRutas === o.lat + "," + o.lon) { const antes = new Map(estado.resultados.map((e) => [e.id, e.ruta])); lista.forEach((e) => { e.ruta = antes.get(e.id) || null; }); }
     if (!mantenerVista) estado.mostrar = 40;
-    estado.resultados = lista;
-    const precios = lista.map((e) => e.precio).sort((a, b) => a - b);
+    estado.resultados = lista; estado.faltan = dat.faltan;
+    const precios = publicas(lista).map((e) => e.precio).sort((a, b) => a - b);
     estado.cortes = [precios[Math.floor(precios.length / 3)] ?? 0, precios[Math.floor((precios.length * 2) / 3)] ?? 0];
     estado.media = precios.length ? precios.reduce((s, p) => s + p, 0) / precios.length : null;
     ordenar(); pintarMarcas(); pintarStats(precios); pintarLista(); pintarMapa(!mantenerVista); guardarResumen(precios);
@@ -371,7 +374,7 @@
 
   function guardarResumen(precios) {
     if (!precios.length) return;
-    const barata = estado.resultados.reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
+    const barata = publicas(estado.resultados).reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
     GR.guardar("ultimaBusqueda", {
       combustible: estado.combustible, barata: precios[0], media: estado.media, cara: precios[precios.length - 1],
       estacionBarata: barata.rotulo + " - " + barata.municipio, distanciaBarata: kmDe(barata),
@@ -384,7 +387,7 @@
 
   /* ---------- Pintado ---------- */
   function pintarStats(precios) {
-    const r = estado.resultados;
+    const r = publicas(estado.resultados);
     if (!r.length) { ["barata", "media", "cerca", "ahorro"].forEach((k) => { $("#st-" + k).textContent = "--"; $(`#st-${k}-d`).textContent = ""; }); return; }
     const barata = r.reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
     const cerca = r.reduce((m, e) => (kmDe(e) < kmDe(m) ? e : m));
@@ -406,7 +409,7 @@
     const fav = GR.favoritos.es(e.id);
     const nota = GR.opiniones.media(e.id);
     const etiqueta = i === 0 ? { precio: "La más barata", distancia: "La más cercana", real: "La que menos cuesta" }[estado.orden] : "";
-    const ab = GR.calc.abierta(e.horario), k = coste(e);
+    const ab = GR.abiertaAhora(e), k = coste(e);
     return `<article class="tarjeta ${estado.seleccionado === e.id ? "sel" : ""}" data-id="${e.id}" style="--i:${Math.min(i % 40, 10)}">
       ${etiqueta ? `<span class="insignia">${etiqueta}</span>` : ""}
       <div>
@@ -434,7 +437,18 @@
     </article>`;
   }
 
+  /* Si ha fallado alguna provincia vecina se dice: la lista puede no estar completa */
+  function pintarFaltan() {
+    document.getElementById("aviso-provincias")?.remove();
+    const n = estado.faltan?.length; if (!n) return;
+    const el = document.createElement("div"); el.id = "aviso-provincias"; el.className = "aviso-datos aviso-lista"; el.setAttribute("role", "status");
+    el.innerHTML = `${icono("info")}<span>No se han podido descargar los precios de ${n === 1 ? "una provincia vecina" : n + " provincias vecinas"}: puede faltar alguna gasolinera, quizá más barata. <button type="button" class="enlace">Reintentar</button></span>`;
+    el.querySelector("button").onclick = () => calcular(true);
+    $("#lista").before(el);
+  }
+
   function pintarLista() {
+    pintarFaltan();
     const r = visibles(), l = $("#lista"), todos = estado.resultados.length;
     $("#cuenta").textContent = `${r.length}${r.length !== todos ? ` de ${todos}` : ""} ${todos === 1 ? "gasolinera" : "gasolineras"} · ${GR.combustible(estado.combustible).nombre}`;
     if (!r.length && todos) {
@@ -565,7 +579,7 @@
   }
   function refrescarRadar() {
     const o = estado.origen;
-    const l = visibles(), mejor = l.length ? l.reduce((m, e) => (coste(e).total < coste(m).total ? e : m)) : null;
+    const l = publicas(visibles()), mejor = l.length ? l.reduce((m, e) => (coste(e).total < coste(m).total ? e : m)) : null;
     pintarRadar(mejor ? `${icono("mira")}<span>La que menos te cuesta ahora: <b>${esc(mejor.rotulo)}</b>, ${fmtPrecio(mejor.precio)} €/L a ${fmtKm(mejor.ruta ? mejor.ruta.km : mejor.distancia)}. <a href="${GR.urlMaps(mejor, o)}" target="_blank" rel="noopener">Cómo llegar</a></span>` : "No hay gasolineras en el radio elegido.");
   }
   btnRadar.addEventListener("click", async () => {

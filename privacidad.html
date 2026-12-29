@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self'; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LitroGo | Política de privacidad</title>
   <meta name="description" content="Política de privacidad de LitroGo." />
@@ -22,9 +22,7 @@
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" href="fuentes/inter.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
 <body data-pagina="privacidad">
@@ -37,31 +35,54 @@
       <p>Qué datos guarda LitroGo, para qué y cómo puedes controlarlos. Última actualización: 29 de diciembre de 2026.</p>
     </section>
     <section class="contenedor legal">
-      <p><b>Borrador.</b> Este texto describe cómo funciona LitroGo, pero debe revisarlo un profesional antes de publicar la web. Los campos marcados <span class="pendiente">así</span> hay que completarlos.</p>
+      <p class="borrador" role="note"><b>Borrador sin validez legal.</b> Este texto describe cómo funciona LitroGo por dentro, pero todavía faltan los datos del responsable y la revisión de un profesional. Los campos <span class="pendiente">[PENDIENTE: …]</span> tiene que completarlos el responsable de la web. Hasta entonces no debe considerarse la política de privacidad definitiva.</p>
       <h2>Responsable del tratamiento</h2>
-      <p><span class="pendiente">Nombre o razón social, NIF y dirección</span>. Contacto: <span class="pendiente">correo de contacto</span>.</p>
-      <h2>Qué datos tratamos</h2>
       <ul>
-        <li><b>Sin cuenta:</b> no guardamos datos personales en nuestros servidores. Tus favoritos, alertas y preferencias se quedan en tu navegador.</li>
-        <li><b>Con cuenta:</b> correo electrónico, nombre (opcional, se muestra en tus opiniones), vehículos, gasolineras favoritas, repostajes, alertas de precio y opiniones.</li>
-        <li><b>Ubicación:</b> solo si la compartes. Tu navegador la envía a los servicios de rutas y direcciones que figuran más abajo para calcular distancias por carretera y mostrar tu calle, y la recuerda en este dispositivo. En nuestros servidores solo se guarda si, con cuenta, creas una alerta de zona (un punto y un radio).</li>
+        <li>Nombre o razón social: <span class="pendiente">[PENDIENTE: nombre o razón social]</span></li>
+        <li>NIF: <span class="pendiente">[PENDIENTE: NIF]</span></li>
+        <li>Dirección: <span class="pendiente">[PENDIENTE: dirección postal]</span></li>
+        <li>Correo para asuntos de privacidad: <span class="pendiente">[PENDIENTE: correo de contacto]</span></li>
       </ul>
-      <h2>Para qué los usamos</h2>
-      <p>Para prestarte el servicio que pides: sincronizar tus datos entre dispositivos, avisarte de bajadas de precio y mostrar tus opiniones. La base legal es la ejecución del servicio y, para las opiniones públicas, tu consentimiento.</p>
-      <h2>Con quién se comparten</h2>
+      <h2>Qué se guarda en tu dispositivo</h2>
+      <p>En el almacenamiento de tu navegador, no en cookies: favoritos, alertas, repostajes, vehículos, preferencias, opiniones sin publicar, la última búsqueda y la última ubicación usada, y una copia de los precios oficiales. Si entras en tu cuenta, también la sesión. Es lo necesario para que funcione lo que pides; no hay analítica, publicidad ni seguimiento. Se borra desde <a href="cuenta.html">Mi cuenta</a> o al borrar los datos del sitio.</p>
+      <h2>Qué se guarda en el servidor (solo con cuenta)</h2>
       <ul>
-        <li><b>Supabase</b> (base de datos y cuentas), como encargado del tratamiento, en servidores de la Unión Europea.</li>
-        <li><b>Google</b>, que sirve los logos de las marcas de las gasolineras y puede recibir tu dirección IP al cargarlos.</li>
-        <li>Servicios de mapas (OpenFreeMap, Esri), de direcciones (Nominatim y Photon, con datos de OpenStreetMap: reciben lo que escribes en el buscador o el punto que compartes) y de rutas (OSRM: recibe el punto de partida y las gasolineras).</li>
-        <li><b>Ubicación aproximada por IP</b> (ipwho.is, GeoJS e ipapi.co): si el navegador no puede dar tu posición, reciben tu dirección IP para situarte de forma aproximada.</li>
-        <li><b>Servicios de avisos de tu navegador</b> (Google, Mozilla, Apple o Microsoft), solo si activas los avisos con la web cerrada.</li>
-        <li><b>jsDelivr, unpkg y Google Fonts</b>, que sirven las librerías y los tipos de letra, y reciben tu dirección IP.</li>
+        <li><b>Acceso:</b> correo electrónico, contraseña cifrada de forma irreversible y fechas de acceso. El proveedor también registra la dirección IP y el navegador de cada sesión.</li>
+        <li><b>Perfil:</b> nombre (opcional) y preferencias, como el combustible o el radio de búsqueda.</li>
+        <li><b>Vehículos y repostajes:</b> marca, modelo, consumo, fechas, gasolineras, litros, importes y kilómetros. Juntos pueden revelar por dónde te mueves.</li>
+        <li><b>Favoritos y alertas:</b> las gasolineras elegidas y, en las alertas de zona, un punto del mapa y un radio.</li>
+        <li><b>Opiniones:</b> nota, texto, fecha y tu nombre, que son públicos; nunca tu correo. También los reportes que envíes.</li>
+        <li><b>Avisos con la web cerrada:</b> la dirección técnica que da tu navegador a cada dispositivo y sus claves, solo si los activas.</li>
       </ul>
-      <p>No vendemos tus datos ni los usamos para publicidad personalizada sin tu consentimiento.</p>
-      <h2>Cuánto tiempo los guardamos</h2>
-      <p>Mientras tengas la cuenta. Si la borras, se eliminan todos tus datos de inmediato.</p>
+      <p>Tu ubicación en cada momento no se guarda en nuestro servidor.</p>
+      <h2>Para qué y con qué base legal</h2>
+      <p>Para prestarte el servicio que pides (sincronizar dispositivos, avisarte de bajadas y mostrar opiniones): ejecución del servicio. Ubicación, avisos y opiniones públicas: tu consentimiento, que puedes retirar. Límites de uso y registros técnicos: interés legítimo en evitar abusos. <span class="pendiente">[PENDIENTE: confirmar las bases legales con un profesional]</span></p>
+      <h2>Qué servicios externos reciben datos</h2>
+      <p>Todos reciben tu dirección IP y los datos técnicos del navegador al conectarse. Además:</p>
+      <div class="tabla-datos"><table>
+        <thead><tr><th scope="col">Servicio</th><th scope="col">Qué recibe</th><th scope="col">Cuándo</th></tr></thead>
+        <tbody>
+          <tr><td>GitHub Pages (Microsoft)</td><td>Qué páginas de LitroGo abres</td><td>Siempre: aloja la web</td></tr>
+          <tr><td>Ministerio para la Transición Ecológica</td><td>La provincia de la que se piden precios, o el municipio y combustible del historial</td><td>Al consultar precios</td></tr>
+          <tr><td>OSRM (project-osrm.org)</td><td>El punto de partida y las gasolineras cercanas</td><td>Al calcular distancias por carretera</td></tr>
+          <tr><td>Nominatim (OpenStreetMap)</td><td>El punto que compartes o la dirección que escribes</td><td>Al mostrar tu calle o buscar una dirección</td></tr>
+          <tr><td>Photon (Komoot)</td><td>Lo que escribes en el buscador de direcciones</td><td>Mientras escribes</td></tr>
+          <tr><td>ipwho.is, GeoJS, ipapi.co</td><td>Solo la IP, para situarte de forma aproximada</td><td>Si pides tu ubicación y el navegador no puede darla</td></tr>
+          <tr><td>OpenFreeMap y Esri</td><td>La zona del mapa que miras</td><td>Al ver el mapa</td></tr>
+          <tr><td>Google</td><td>Las marcas de las gasolineras mostradas (sus logos); en el mapa de reserva y en "Cómo llegar", también la zona o la ruta</td><td>Al ver gasolineras, si fallan los demás mapas o al pulsar el botón</td></tr>
+          <tr><td>jsDelivr y unpkg</td><td>Nada más</td><td>Al cargar el mapa o la cuenta</td></tr>
+          <tr><td>Supabase</td><td>Todo lo del apartado "Qué se guarda en el servidor"</td><td>Al usar la cuenta o ver opiniones</td></tr>
+          <tr><td>Avisos de tu navegador (Google, Mozilla, Apple o Microsoft)</td><td>El aviso cifrado</td><td>Solo si activas los avisos con la web cerrada</td></tr>
+        </tbody>
+      </table></div>
+      <p>Algunos están fuera de la Unión Europea. <span class="pendiente">[PENDIENTE: región del proyecto de Supabase, contratos de encargado del tratamiento y garantías de las transferencias internacionales]</span></p>
+      <p>No vendemos tus datos ni los usamos para publicidad.</p>
+      <h2>Cuánto tiempo se guardan</h2>
+      <p>Mientras tengas la cuenta. Al borrarla se eliminan de la base de datos tu cuenta y todos sus datos, también las opiniones. Las copias de seguridad y los registros del proveedor pueden conservarlos un tiempo más. <span class="pendiente">[PENDIENTE: plazo según el plan contratado en Supabase]</span></p>
       <h2>Tus derechos</h2>
-      <p>Puedes consultar, corregir, descargar y borrar tus datos desde <a href="cuenta.html">Mi cuenta</a> (botones "Descargar mis datos de la nube" y "Borrar mi cuenta"). También puedes escribirnos a <span class="pendiente">correo de contacto</span> y reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+      <p>Puedes consultar, corregir, descargar y borrar tus datos desde <a href="cuenta.html">Mi cuenta</a> ("Descargar mis datos de la nube" y "Borrar mi cuenta"). También puedes oponerte, limitar el uso o retirar tu consentimiento escribiendo a <span class="pendiente">[PENDIENTE: correo de contacto]</span>, y reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+      <h2>Menores</h2>
+      <p>En España hace falta tener 14 años para dar el consentimiento por uno mismo. <span class="pendiente">[PENDIENTE: decidir si se exige una edad mínima y cómo]</span></p>
       <h2>Origen de los datos de precios</h2>
       <p>Ministerio para la Transición Ecológica y el Reto Demográfico. LitroGo no está vinculado ni patrocinado por el Ministerio.</p>
     </section>

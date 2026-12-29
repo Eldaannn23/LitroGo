@@ -1,7 +1,7 @@
 // =====================================================================
 // LitroGo · Edge Function "importar-precios"
-// Descarga los precios oficiales del Ministerio, los guarda en la base
-// de datos y marca las alertas cumplidas (y envía avisos push si están
+// Descarga los precios oficiales del Ministerio, los publica de una sola
+// vez (o todos o ninguno) en la base de datos y marca las alertas cumplidas (y envía avisos push si están
 // configurados).
 //
 // Se ejecuta cada 30 minutos desde pg_cron (ver la migración 002).
@@ -12,10 +12,11 @@
 //   CRON_SECRET          → una cadena larga y aleatoria (la misma que en Vault)
 //   VAPID_PUBLIC_KEY     → opcional, para los avisos push
 //   VAPID_PRIVATE_KEY    → opcional
-//   VAPID_CONTACTO       → opcional, p. ej. "mailto:hola@litrogo.es"
+//   VAPID_CONTACTO       → opcional, "mailto:" y tu correo (obligatorio si usas los avisos)
 // La clave secreta de Supabase la pone el propio Supabase en el entorno.
 // =====================================================================
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import webpush from "npm:web-push@3.6.7";
 
 // Dirección actual del servicio del Ministerio y, de reserva, la antigua.
 // MINISTERIO_API solo se usa en las pruebas automáticas.
@@ -37,7 +38,7 @@ const CAMPOS: Record<string, string> = {
   adblue: "Precio Adblue",
   diesel_renovable: "Precio Diésel Renovable",
 };
-const LOTE = 2000;
+const LOTE = Number(Deno.env.get("LOTE") || 2000);
 
 const num = (s: unknown) => {
   if (s === undefined || s === null || s === "") return null;
@@ -45,16 +46,24 @@ const num = (s: unknown) => {
   return Number.isFinite(n) ? n : null;
 };
 
-// "10/11/2026 9:12:44" (hora de Madrid) → instante ISO
+// "10/11/2026 9:12:44" (hora de Madrid) → instante ISO, o null si la fecha no existe
+const enMadrid = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function desfaseMadrid(ms: number): number {
+  const p = Object.fromEntries(enMadrid.formatToParts(ms).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
 function fechaMinisterio(txt: string): string | null {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec((txt || "").trim());
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec((txt || "").trim());
   if (!m) return null;   // sin fecha fiable no se importa nada
-  const [, d, mes, a, h, mi, se] = m.map(Number) as unknown as number[];
-  const comoUTC = Date.UTC(a, mes - 1, d, h, mi, se);
-  // diferencia entre UTC y Madrid en ese momento (1 h en invierno, 2 h en verano)
-  const madrid = new Date(new Date(comoUTC).toLocaleString("en-US", { timeZone: "Europe/Madrid" }));
-  const utc = new Date(new Date(comoUTC).toLocaleString("en-US", { timeZone: "UTC" }));
-  return new Date(comoUTC - (madrid.getTime() - utc.getTime())).toISOString();
+  const [d, mes, a, h, mi, se] = m.slice(1).map(Number);
+  const local = Date.UTC(a, mes - 1, d, h, mi, se), c = new Date(local);
+  if (c.getUTCDate() !== d || c.getUTCMonth() !== mes - 1 || h > 23 || mi > 59 || se > 59) return null;   // 31/02, 25:00...
+  // el desfase se mira en el instante real, no en el local: importa las noches de cambio de hora.
+  // En la hora repetida de octubre se toma la primera: así un precio nunca parece más nuevo de lo que es.
+  const invierno = local - 3600000, verano = local - 7200000;
+  const valeInvierno = desfaseMadrid(invierno) === 3600000, valeVerano = desfaseMadrid(verano) === 7200000;
+  if (valeInvierno && valeVerano) return new Date(verano).toISOString();
+  return new Date(valeVerano ? verano : invierno).toISOString();
 }
 
 function convertir(e: Record<string, string>) {
@@ -105,6 +114,7 @@ async function descargar(): Promise<{ fecha: string; estaciones: any[]; descarta
       if (j.ResultadoConsulta !== "OK" || lista.length < MIN_ESTACIONES) { ultimo = `respuesta incompleta (${j.ResultadoConsulta}, ${lista.length} estaciones)`; continue; }
       const fecha = fechaMinisterio(j.Fecha);
       if (!fecha) { ultimo = "respuesta sin fecha válida"; continue; }
+      if (Date.parse(fecha) > Date.now() + 10 * 60000) { ultimo = "fecha en el futuro: " + j.Fecha; continue; }
       if (Date.now() - Date.parse(fecha) > MAX_HORAS * 3600000) { ultimo = "datos antiguos: " + j.Fecha; continue; }
       const estaciones = lista.map(convertir).filter(Boolean);
       return { fecha, estaciones, descartadas: lista.length - estaciones.length };
@@ -112,6 +122,8 @@ async function descargar(): Promise<{ fecha: string; estaciones: any[]; descarta
   }
   throw new Error(ultimo);
 }
+
+type Alerta = { alerta_id: string; usuario_id: string; rotulo: string; precio: number; precio_objetivo: number };
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
 
@@ -131,49 +143,55 @@ Deno.serve(async (req) => {
   try { d = await descargar(); } catch (err) { return fallo((err as Error).message, 502); }
   const { fecha, estaciones, descartadas } = d;
 
-  // 2. Guardar por lotes
-  let cambios = 0;
-  for (let i = 0; i < estaciones.length; i += LOTE) {
-    const { data, error } = await db.rpc("importar_precios", { p_datos: estaciones.slice(i, i + LOTE), p_fecha: fecha });
-    if (error) return fallo(`lote ${i}: ${error.message}`, 500);
-    cambios += data || 0;
+  // 2. Dejar los lotes en la zona de espera y publicarlos todos a la vez. Hasta publicar_importacion()
+  //    nadie ve nada nuevo; si falla cualquier paso se descarta y siguen los precios anteriores.
+  const lotes = Math.ceil(estaciones.length / LOTE);
+  const { data: id, error: eInicio } = await db.rpc("iniciar_importacion", { p_fecha: fecha, p_lotes: lotes, p_estaciones: estaciones.length });
+  if (eInicio) return fallo("inicio: " + eInicio.message, 500);
+  const abandonar = async (motivo: string) => { await db.rpc("descartar_importacion", { p_importacion: id }); return fallo(motivo, 500); };
+  for (let n = 1; n <= lotes; n++) {
+    const lote = { p_importacion: id, p_lote: n, p_datos: estaciones.slice((n - 1) * LOTE, n * LOTE) };
+    let { error } = await db.rpc("cargar_lote", lote);
+    if (error) ({ error } = await db.rpc("cargar_lote", lote));   // un corte puntual: se intenta una vez más
+    if (error) return abandonar(`lote ${n} de ${lotes}: ${error.message}`);
   }
-  const { data: retiradas, error: eCierre } = await db.rpc("cerrar_importacion", { p_fecha: fecha, p_total: estaciones.length, p_cambios: cambios });
-  if (eCierre) return fallo("cierre: " + eCierre.message, 500);
+  const { data: publicada, error: ePublicar } = await db.rpc("publicar_importacion", { p_importacion: id });
+  if (ePublicar) return abandonar("publicación: " + ePublicar.message);
 
-  // 3. Alertas cumplidas: solo se marcan como avisadas si el aviso ha salido de verdad
-  let avisadas = 0, push = 0, fallidas = 0;
-  const vapidPub = Deno.env.get("VAPID_PUBLIC_KEY"), vapidPriv = Deno.env.get("VAPID_PRIVATE_KEY");
-  if (vapidPub && vapidPriv) {
+  // 3. Alertas cumplidas: solo se marcan como avisadas si el aviso ha salido de verdad.
+  //    Un fallo aquí no invalida los precios, que ya están publicados.
+  let avisadas = 0, push = 0, caducadas = 0, fallidas = 0;
+  const vapidPub = Deno.env.get("VAPID_PUBLIC_KEY"), vapidPriv = Deno.env.get("VAPID_PRIVATE_KEY"), contacto = Deno.env.get("VAPID_CONTACTO");
+  if (vapidPub && vapidPriv && contacto) {
+    webpush.setVapidDetails(contacto, vapidPub, vapidPriv);
     await db.rpc("rearmar_alertas");
     const { data: alertas, error } = await db.rpc("alertas_a_notificar");
     if (error) return fallo("alertas: " + error.message, 500);
-    if (alertas?.length) {
-      const webpush = (await import("npm:web-push@3.6.7")).default;
-      webpush.setVapidDetails(Deno.env.get("VAPID_CONTACTO") || "mailto:hola@litrogo.es", vapidPub, vapidPriv);
-      for (const a of alertas) {
-        const { data: subs } = await db.from("suscripciones_push").select("endpoint, p256dh, auth_clave").eq("usuario_id", a.usuario_id);
-        let enviada = false;
-        const euros = (n: number) => Number(n).toFixed(3).replace(".", ",");
-        for (const s of subs || []) {
-          try {
-            await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_clave } }, JSON.stringify({
-              titulo: "Bajada de precio", etiqueta: "alerta-" + a.alerta_id, url: "alertas.html",
-              texto: `${a.rotulo}: ${euros(a.precio)} €/L (tu objetivo: ${euros(a.precio_objetivo)} €/L)`,
-            }), { TTL: 6 * 3600, timeout: 10000 });
-            enviada = true; push++;
-          } catch (err) {
-            const codigo = (err as { statusCode?: number })?.statusCode;
-            if (codigo === 404 || codigo === 410) await db.from("suscripciones_push").delete().eq("endpoint", s.endpoint);
-            else fallidas++;
-          }
-        }
-        if (enviada) {
-          await db.from("alertas").update({ ultimo_aviso_en: new Date().toISOString(), ultimo_precio: a.precio }).eq("id", a.alerta_id);
-          avisadas++;
+    const euros = (n: number) => Number(n).toFixed(3).replace(".", ",");
+    const avisar = async (a: Alerta) => {
+      const { data: subs } = await db.from("suscripciones_push").select("endpoint, p256dh, auth_clave").eq("usuario_id", a.usuario_id);
+      let enviada = false;
+      for (const s of subs || []) {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_clave } }, JSON.stringify({
+            titulo: "Bajada de precio", etiqueta: "alerta-" + a.alerta_id, url: "alertas.html",
+            texto: `${a.rotulo}: ${euros(a.precio)} €/L (tu objetivo: ${euros(a.precio_objetivo)} €/L)`,
+          }), { TTL: 6 * 3600, timeout: 10000 });
+          enviada = true; push++;
+        } catch (err) {
+          const codigo = (err as { statusCode?: number })?.statusCode;
+          // 404 y 410: el navegador ya no quiere avisos. La web la vuelve a registrar si sigue activa.
+          if (codigo === 404 || codigo === 410) { await db.from("suscripciones_push").delete().eq("endpoint", s.endpoint); caducadas++; }
+          else { fallidas++; console.error("push:", codigo ?? (err as Error)?.message); }
         }
       }
-    }
+      if (enviada) {
+        await db.from("alertas").update({ ultimo_aviso_en: new Date().toISOString(), ultimo_precio: a.precio }).eq("id", a.alerta_id);
+        avisadas++;
+      }
+    };
+    const lista = (alertas || []) as Alerta[];
+    for (let i = 0; i < lista.length; i += 10) await Promise.all(lista.slice(i, i + 10).map(avisar));   // de diez en diez
   }
-  return json({ ok: true, fecha, estaciones: estaciones.length, descartadas, cambios, retiradas, avisadas, push, fallidas, ms: Date.now() - inicio });
+  return json({ ok: true, fecha, descartadas, ...publicada, avisadas, push, caducadas, fallidas, ms: Date.now() - inicio });
 });

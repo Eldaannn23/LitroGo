@@ -788,7 +788,7 @@
     const reales = est.map((e) => (e.precios[pref] && origen ? calc.costeReal({ precio: e.precios[pref], litros, kmIda: rutaDe(e)?.km ?? GR.distanciaKm(origen.lat, origen.lon, e.lat, e.lon) * 1.3, consumo }).total : null));
     const minReal = Math.min(...reales.filter((x) => x != null));
     if (origen) h += `<tr class="fila-total"><th>Coste real, con el viaje</th>${reales.map((v) => `<td class="${v != null && v === minReal && est.length > 1 ? "mejor" : ""}">${v != null ? fmtEuros(v) + (v > minReal ? `<small>+${fmtEuros(v - minReal)}</small>` : "") : "--"}</td>`).join("")}</tr>`;
-    h += `<tr><th>Horario</th>${est.map((e) => { const ab = calc.abierta(e.horario); return `<td class="txt">${ab === null ? "" : `<span class="abierta ${ab ? "si" : "no"}">${ab ? "Abierta ahora" : "Cerrada ahora"}</span><br>`}${esc(e.horario || "--")}</td>`; }).join("")}</tr>`;
+    h += `<tr><th>Horario</th>${est.map((e) => { const ab = GR.abiertaAhora(e); return `<td class="txt">${ab === null ? "" : `<span class="abierta ${ab ? "si" : "no"}">${ab ? "Abierta ahora" : "Cerrada ahora"}</span><br>`}${esc(e.horario || "--")}</td>`; }).join("")}</tr>`;
     h += `<tr><th></th>${est.map((e) => `<td><a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, origen)}" target="_blank" rel="noopener">${icono("ruta")}Cómo llegar</a></td>`).join("")}</tr>`;
     h += "</tbody></table></div>";
     cont.innerHTML = h;
@@ -1064,7 +1064,8 @@
     });
     $("#nube-cambiar").addEventListener("click", () => { $("#f-nueva").classList.remove("oculto"); $("#n-pass").focus(); });
     $("#nube-sinc").addEventListener("click", async () => { msg2("Sincronizando..."); await nube.sincronizar(); });
-    $("#nube-salir").addEventListener("click", async () => { await nube.salir(); GR.toast("Sesión cerrada", "Tus datos siguen en tu cuenta y se han quitado de este dispositivo.", "ok"); setTimeout(() => location.reload(), 1200); });
+    $("#nube-salir").addEventListener("click", async () => { try { await nube.salir(); } catch (err) { if (!err.pendientes) return msg2(err.message, "error"); if (!confirm(err.message + " ¿Salir de todas formas?")) return msg2("No has salido: tus datos siguen en este dispositivo.", "error"); await nube.salir({ forzar: true }); }
+      GR.toast("Sesión cerrada", "Tus datos siguen en tu cuenta y se han quitado de este dispositivo.", "ok"); setTimeout(() => location.reload(), 1200); });
     $("#nube-exportar").addEventListener("click", async () => {
       try {
         descargarJSON("litrogo-mi-cuenta.json", await nube.exportar());
@@ -1097,7 +1098,14 @@
       const av = ev.detail?.avisos || [];
       msg2(av.length ? av.join(" ") : "Todo sincronizado con tu cuenta.", av.length ? "error" : "ok");
     });
-    window.addEventListener("recuperarcontrasena", () => { $("#f-nueva").classList.remove("oculto"); $("#nube-conectado").classList.remove("oculto"); $("#f-nueva").scrollIntoView({ block: "center" }); });
+    const elegirContrasena = () => { $("#f-nueva").classList.remove("oculto"); $("#nube-conectado").classList.remove("oculto"); $("#f-nueva").scrollIntoView({ block: "center" }); };
+    window.addEventListener("recuperarcontrasena", elegirContrasena); if (nube.porCambiar()) elegirContrasena();
+    // enlace del correo caducado o ya usado: Supabase vuelve con el error en la dirección
+    const vuelta = new URLSearchParams(location.hash.slice(1) || location.search);
+    if (vuelta.get("error_description") || vuelta.get("error_code")) {
+      msg(/expired|invalid/i.test(vuelta.get("error_code") + vuelta.get("error_description")) ? "El enlace del correo ha caducado o ya se había usado. Pide uno nuevo en \"He olvidado la contraseña\", o entra si tu cuenta ya está confirmada." : "No se pudo completar el enlace del correo. Pide uno nuevo.", "error");
+      history.replaceState(null, "", location.pathname);
+    }
     nube.iniciar().then((c) => { if (!c) { $("#nube-cargando").classList.add("oculto"); $("#nube-invitado").classList.remove("oculto"); msg("El servidor de cuentas no responde ahora mismo. Puedes seguir usando LitroGo sin cuenta: tus datos se guardan en este dispositivo.", "error"); } else pintar(); });
   }
 
@@ -1119,7 +1127,7 @@
     if ($("#o-est").value !== id) return;
     e = oficial || e;
     if (!e) return;
-    const ab = calc.abierta(e.horario);
+    const ab = GR.abiertaAhora(e);
     const h24 = /24H/i.test(e.horario || "");
     const venta = e.tipoVenta === "P" ? "Venta al público" : e.tipoVenta === "R" ? "Venta restringida (socios o clientes)" : "";
     const margen = e.margen === "D" ? "Margen derecho de la vía" : e.margen === "I" ? "Margen izquierdo de la vía" : "";
