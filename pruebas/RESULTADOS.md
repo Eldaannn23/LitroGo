@@ -1,12 +1,12 @@
 # Resultados de las pruebas
 
 <!-- generado -->
-Código probado: commit `6eb7c3a591ba22598739e37b93570743f8c0dacb`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
+Código probado: commit `00f96e45860cd9908f73ec7cecd0eb0795d97d74`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
 
 | Orden | Resultado | Real o simulado |
 | --- | --- | --- |
 | `npm ci` | **Correcto** | En una copia limpia |
-| `npm test` | **192 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
+| `npm test` | **193 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
 | `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
 | `npm run test:postgres (PostgreSQL 15)` | **77 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
 | `npm run test:postgres (PostgreSQL 17)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
@@ -106,6 +106,7 @@ SALIDA 0
 ✔ la guía de Supabase coincide con los archivos: todas las migraciones, en orden, y todos los secretos
 ✔ sin el secreto correcto no hace nada
 ✔ comprobar el secreto (lo usa programar_importacion.sql) no importa nada
+✔ si no se llega al Ministerio, el error dice el fallo de cada dirección y si la función está fuera de la UE
 ✔ importa precios, descarta coordenadas imposibles y admite repetidas
 ✔ respuestas malas (caída, incompleta, sin fecha, antigua) no tocan los precios y quedan registradas
 ✔ se recupera en la siguiente ejecución y guarda el historial
@@ -230,7 +231,7 @@ SALIDA 0
   ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
   ✔ el campo de dirección marca el foco
 ✔ web
-ℹ pass 192
+ℹ pass 193
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -635,7 +636,7 @@ SALIDA 0
 ### npm run test:importacion
 
 ```
-   {"ok":true,"fecha":"2026-12-29T23:11:30.000Z","descartadas":1,"cambios":39226,"precios":39226,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":9475}
+   {"ok":true,"fecha":"2026-12-29T23:27:02.000Z","descartadas":1,"cambios":39226,"precios":39226,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7703}
 ✔ la función descarga del Ministerio de verdad y publica todas las gasolineras
 ✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y un fallo a medias
 ℹ pass 2
@@ -665,11 +666,11 @@ SALIDA 0
 ```
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ✔ la versión publicada es la de esta carpeta
-   móvil: Precios oficiales del 30/12/2026 0:12
+   móvil: Precios oficiales del 30/12/2026 0:27
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-   tableta: Precios oficiales del 30/12/2026 0:12
+   ordenador: Precios oficiales del 30/12/2026 0:27
+   tableta: Precios oficiales del 30/12/2026 0:27
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
-   ordenador: Precios oficiales del 30/12/2026 0:12
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✔ en Chrome
 ℹ pass 5
