@@ -2,23 +2,28 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LitroGo | Favoritos</title>
   <meta name="description" content="Tus gasolineras favoritas con el precio de hoy." />
-  <script>(function(){try{var t=localStorage.getItem("gr_tema");t=t?JSON.parse(t):null;if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <meta name="robots" content="noindex, follow" />
+  <script src="js/tema.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
-  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
-<body data-pagina="favoritos" class="">
+<body data-pagina="favoritos">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <header id="cabecera"></header>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <section class="hero-herr contenedor ">
       <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio</span></span>
       <h1>Tus <span class="grad">favoritos</span></h1>
@@ -40,6 +45,7 @@
   <footer id="pie"></footer>
 
   <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
   <script src="js/comun.js"></script>
   <script src="js/nube.js"></script>
   <script src="js/ui.js"></script>

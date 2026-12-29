@@ -2,23 +2,28 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LitroGo | Mi cuenta</title>
   <meta name="description" content="Tu vehículo, tus preferencias y tus datos en LitroGo." />
-  <script>(function(){try{var t=localStorage.getItem("gr_tema");t=t?JSON.parse(t):null;if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <meta name="robots" content="noindex, follow" />
+  <script src="js/tema.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
-  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
-<body data-pagina="cuenta" class="">
+<body data-pagina="cuenta">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <header id="cabecera"></header>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <section class="hero-herr contenedor ">
       <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio</span></span>
       <h1>Mi <span class="grad">cuenta</span></h1>
@@ -30,14 +35,14 @@
           <div><h2>Tu cuenta LitroGo <span class="pill">opcional</span></h2>
           <p class="desc">Con una cuenta, tu perfil, tu vehículo, tus favoritos, tus alertas y tus opiniones se guardan en la nube y los recuperas en cualquier dispositivo. Sin cuenta, todo sigue funcionando en este navegador.</p></div>
         </div>
-        <div id="nube-sin-config" class="aviso oculto"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h0M11 12h1v5h1"/></svg><span>El inicio de sesión todavía no está conectado a la base de datos. Para activarlo hay que crear el proyecto de Supabase y rellenar <b>js/config.js</b> (los pasos están en <b>supabase/LEEME.md</b>). Mientras tanto, tus datos se guardan en este dispositivo.</span></div>
+        <div id="nube-sin-config" class="aviso oculto"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h0M11 12h1v5h1"/></svg><span>El inicio de sesión todavía no está conectado a la base de datos. Mientras tanto, tus datos se guardan en este dispositivo.</span></div>
         <div id="nube-cargando" class="cargando oculto"><div class="spinner"></div>Conectando con tu cuenta...</div>
 
         <div id="nube-invitado" class="oculto">
-          <div class="pestanas pestanas-peq" role="tablist">
-            <a href="#" class="activo" data-nube-tab="entrar">Entrar</a>
-            <a href="#" data-nube-tab="registro">Crear cuenta</a>
-            <a href="#" data-nube-tab="recuperar">He olvidado la contraseña</a>
+          <div class="pestanas pestanas-peq">
+            <button type="button" class="activo" data-nube-tab="entrar">Entrar</button>
+            <button type="button" data-nube-tab="registro">Crear cuenta</button>
+            <button type="button" data-nube-tab="recuperar">He olvidado la contraseña</button>
           </div>
           <form class="nube-form" id="f-entrar" data-nube-panel="entrar" novalidate>
             <div class="campos">
@@ -74,6 +79,13 @@
           <button class="btn btn-primario" type="submit">Guardar contraseña</button>
         </form>
 
+        <form id="f-borrar" class="nube-form oculto" novalidate>
+          <h3>Borrar mi cuenta</h3>
+          <p class="ayuda">Se borrarán tu cuenta y todos sus datos: perfil, vehículos, favoritos, repostajes, alertas y opiniones. No se puede deshacer.</p>
+          <div class="campos"><div class="campo ancho"><label for="b-pass">Escribe tu contraseña para confirmar</label><div class="entrada"><input id="b-pass" type="password" autocomplete="current-password" required maxlength="72" /></div></div></div>
+          <div class="nube-acciones"><button class="btn btn-fantasma btn-peligro" type="submit">Borrar definitivamente</button><button class="btn btn-sec" type="button" id="b-cancelar">Cancelar</button></div>
+        </form>
+
         <div id="nube-conectado" class="oculto">
           <div class="nube-usuario">
             <span class="avatar grande" id="nube-avatar">?</span>
@@ -92,7 +104,7 @@
       </div>
       <div class="rejilla-2" style="margin-top:18px">
         <form class="caja" id="form-cuenta">
-          <h2>Perfil y vehículo</h2>
+          <h2>Perfil y vehículo en uso</h2>
           <p class="desc">Con estos datos calculamos tu ahorro real.</p>
           <div class="campos">
             <div class="campo ancho"><label for="p-nombre">Nombre (para tus opiniones)</label><div class="entrada"><input id="p-nombre" maxlength="40" placeholder="Cómo quieres aparecer" /></div></div>
@@ -111,6 +123,21 @@
           </div>
           <button class="btn btn-primario" type="submit" style="margin-top:20px;width:100%">Guardar</button>
         </form>
+        <div class="columna">
+        <div class="caja">
+          <h2>Tus vehículos</h2>
+          <p class="desc">El que está en uso se aplica a todos los cálculos.</p>
+          <div class="items" id="garaje"></div>
+          <details class="plegable"><summary>Añadir otro vehículo</summary>
+            <form id="form-coche"><div class="campos">
+              <div class="campo"><label for="v-marca">Marca</label><div class="entrada"><input id="v-marca" maxlength="40" required /></div></div>
+              <div class="campo"><label for="v-modelo">Modelo</label><div class="entrada"><input id="v-modelo" maxlength="60" required /></div></div>
+              <div class="campo ancho"><label for="v-comb">Combustible</label><div class="entrada"><select id="v-comb"></select></div></div>
+              <div class="campo"><label for="v-consumo">Consumo</label><div class="entrada"><input id="v-consumo" type="number" step="0.1" min="1" max="40" /><span class="unidad">L/100 km</span></div></div>
+              <div class="campo"><label for="v-deposito">Depósito</label><div class="entrada"><input id="v-deposito" type="number" step="1" min="5" max="500" /><span class="unidad">L</span></div></div>
+            </div><button class="btn btn-sec" type="submit" style="margin-top:14px">Añadir vehículo</button></form>
+          </details>
+        </div>
         <div class="caja">
           <h2>Tus datos en este dispositivo</h2>
           <p class="desc">Lo que LitroGo guarda en este navegador. Con sesión iniciada, también está en tu cuenta.</p>
@@ -119,7 +146,8 @@
             <button class="btn btn-sec" type="button" id="p-exportar"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>Descargar mis datos</button>
             <button class="btn btn-fantasma" type="button" id="p-borrar">Borrar todos mis datos</button>
           </div>
-          <p class="ayuda" style="margin-top:12px">La descarga es un archivo JSON con tus favoritos, alertas, opiniones y preferencias.</p>
+          <p class="ayuda" style="margin-top:12px">La descarga es un archivo JSON con tus favoritos, alertas, repostajes, vehículos, opiniones y preferencias.</p>
+        </div>
         </div>
       </div>
     </section>
@@ -128,6 +156,7 @@
   <footer id="pie"></footer>
 
   <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
   <script src="js/comun.js"></script>
   <script src="js/nube.js"></script>
   <script src="js/ui.js"></script>

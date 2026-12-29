@@ -2,26 +2,39 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LitroGo | Política de privacidad</title>
   <meta name="description" content="Política de privacidad de LitroGo." />
-  <script>(function(){try{var t=localStorage.getItem("gr_tema");t=t?JSON.parse(t):null;if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="canonical" href="https://eldaannn23.github.io/LitroGo/privacidad.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LitroGo" />
+  <meta property="og:locale" content="es_ES" />
+  <meta property="og:title" content="LitroGo | Política de privacidad" />
+  <meta property="og:description" content="Política de privacidad de LitroGo." />
+  <meta property="og:url" content="https://eldaannn23.github.io/LitroGo/privacidad.html" />
+  <meta property="og:image" content="https://eldaannn23.github.io/LitroGo/img/icono-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <script src="js/tema.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
-  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
-<body data-pagina="privacidad" class="">
+<body data-pagina="privacidad">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <header id="cabecera"></header>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <section class="hero-herr contenedor">
       <h1>Política de <span class="grad">privacidad</span></h1>
-      <p>Qué datos guarda LitroGo, para qué y cómo puedes controlarlos. Última actualización: 10 de noviembre de 2026.</p>
+      <p>Qué datos guarda LitroGo, para qué y cómo puedes controlarlos. Última actualización: 29 de diciembre de 2026.</p>
     </section>
     <section class="contenedor legal">
       <p><b>Borrador.</b> Este texto describe cómo funciona LitroGo, pero debe revisarlo un profesional antes de publicar la web. Los campos marcados <span class="pendiente">así</span> hay que completarlos.</p>
@@ -31,7 +44,7 @@
       <ul>
         <li><b>Sin cuenta:</b> no guardamos datos personales en nuestros servidores. Tus favoritos, alertas y preferencias se quedan en tu navegador.</li>
         <li><b>Con cuenta:</b> correo electrónico, nombre (opcional, se muestra en tus opiniones), vehículos, gasolineras favoritas, repostajes, alertas de precio y opiniones.</li>
-        <li><b>Ubicación:</b> se usa en tu navegador para calcular distancias. Solo se guarda si creas una alerta de zona (un punto y un radio).</li>
+        <li><b>Ubicación:</b> solo si la compartes. Tu navegador la envía a los servicios de rutas y direcciones que figuran más abajo para calcular distancias por carretera y mostrar tu calle, y la recuerda en este dispositivo. En nuestros servidores solo se guarda si, con cuenta, creas una alerta de zona (un punto y un radio).</li>
       </ul>
       <h2>Para qué los usamos</h2>
       <p>Para prestarte el servicio que pides: sincronizar tus datos entre dispositivos, avisarte de bajadas de precio y mostrar tus opiniones. La base legal es la ejecución del servicio y, para las opiniones públicas, tu consentimiento.</p>
@@ -39,7 +52,10 @@
       <ul>
         <li><b>Supabase</b> (base de datos y cuentas), como encargado del tratamiento, en servidores de la Unión Europea.</li>
         <li><b>Google</b>, que sirve los logos de las marcas de las gasolineras y puede recibir tu dirección IP al cargarlos.</li>
-        <li>Servicios de mapas (OpenFreeMap, Esri), de direcciones (OpenStreetMap Nominatim), de rutas (OSRM) y de ubicación aproximada por IP, que reciben las peticiones necesarias para funcionar.</li>
+        <li>Servicios de mapas (OpenFreeMap, Esri), de direcciones (Nominatim y Photon, con datos de OpenStreetMap: reciben lo que escribes en el buscador o el punto que compartes) y de rutas (OSRM: recibe el punto de partida y las gasolineras).</li>
+        <li><b>Ubicación aproximada por IP</b> (ipwho.is, GeoJS e ipapi.co): si el navegador no puede dar tu posición, reciben tu dirección IP para situarte de forma aproximada.</li>
+        <li><b>Servicios de avisos de tu navegador</b> (Google, Mozilla, Apple o Microsoft), solo si activas los avisos con la web cerrada.</li>
+        <li><b>jsDelivr, unpkg y Google Fonts</b>, que sirven las librerías y los tipos de letra, y reciben tu dirección IP.</li>
       </ul>
       <p>No vendemos tus datos ni los usamos para publicidad personalizada sin tu consentimiento.</p>
       <h2>Cuánto tiempo los guardamos</h2>
@@ -54,6 +70,7 @@
   <footer id="pie"></footer>
 
   <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
   <script src="js/comun.js"></script>
   <script src="js/nube.js"></script>
   <script src="js/ui.js"></script>

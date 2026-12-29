@@ -2,23 +2,28 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LitroGo | Alertas de precios</title>
   <meta name="description" content="Recibe un aviso cuando una gasolinera alcance tu precio objetivo." />
-  <script>(function(){try{var t=localStorage.getItem("gr_tema");t=t?JSON.parse(t):null;if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <meta name="robots" content="noindex, follow" />
+  <script src="js/tema.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
-  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
-<body data-pagina="alertas" class="">
+<body data-pagina="alertas">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <header id="cabecera"></header>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <section class="hero-herr contenedor ">
       <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio</span></span>
       <h1>Alertas de <span class="grad">precios</span></h1>
@@ -29,10 +34,14 @@
       <div class="rejilla-2">
         <div class="caja">
           <h2>Nueva alerta de bajada</h2>
-          <p class="desc">Elige un precio objetivo. Cada vez que abras LitroGo comprobaremos los precios oficiales y te avisaremos si se alcanza.</p>
+          <p class="desc">Elige un precio objetivo. Comprobamos los precios oficiales cada vez que abres LitroGo, y cada media hora mientras lo tengas abierto.</p>
           <div class="interruptor">
             <div><b>Notificaciones del navegador</b><span id="n-estado">Recibe el aviso aunque estés en otra pestaña.</span></div>
-            <button class="btn btn-sec btn-peq" id="n-activar">Activar</button>
+            <button type="button" class="btn btn-sec btn-peq" id="n-activar">Activar</button>
+          </div>
+          <div class="interruptor oculto" id="push-fila">
+            <div><b>Avisos con la web cerrada</b><span id="push-estado"></span></div>
+            <button type="button" class="btn btn-sec btn-peq" id="push-activar">Activar</button>
           </div>
           <div class="campos">
             <div class="campo ancho"><label for="a-tipo">Vigilar</label><div class="entrada"><select id="a-tipo">
@@ -42,7 +51,8 @@
             <div class="campo ancho" id="a-est-campo"><label for="a-est">Gasolinera</label><div class="entrada"><select id="a-est"></select></div></div>
             <div class="campo" id="a-radio-campo"><label for="a-radio">Radio</label><div class="entrada"><input id="a-radio" type="number" min="1" max="50" value="10" /><span class="unidad">km</span></div></div>
             <div class="campo"><label for="a-comb">Combustible</label><div class="entrada"><select id="a-comb"></select></div></div>
-            <div class="campo"><label for="a-obj">Precio objetivo</label><div class="entrada"><input id="a-obj" type="number" step="0.001" min="0" value="1.450" /><span class="unidad">€/L o menos</span></div></div>
+            <div class="campo ancho"><label for="a-modo">Avisarme cuando</label><div class="entrada"><select id="a-modo"><option value="objetivo">Llegue a mi precio objetivo</option><option value="bajada">Baje del precio de ahora</option></select></div></div>
+            <div class="campo" id="a-obj-campo"><label for="a-obj">Precio objetivo</label><div class="entrada"><input id="a-obj" type="number" step="0.001" min="0" value="1.450" /><span class="unidad">€/L o menos</span></div></div>
           </div>
           <p class="ayuda" id="a-ayuda"></p>
           <button class="btn btn-primario" id="a-crear" style="margin-top:18px;width:100%">Crear alerta</button>
@@ -62,6 +72,7 @@
   <footer id="pie"></footer>
 
   <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
   <script src="js/comun.js"></script>
   <script src="js/nube.js"></script>
   <script src="js/ui.js"></script>
