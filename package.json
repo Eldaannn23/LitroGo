@@ -9,7 +9,8 @@
     "test:api": "node --test pruebas/con-internet/servicios.test.mjs",
     "test:supabase": "node --test pruebas/con-internet/supabase.test.mjs",
     "test:publicada": "node --test pruebas/con-internet/publicada.test.mjs",
-    "test:push": "node --test pruebas/con-internet/push.test.mjs"
+    "test:push": "node --test pruebas/con-internet/push.test.mjs",
+    "test:tipos": "deno check --no-lock supabase/functions/importar-precios/index.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

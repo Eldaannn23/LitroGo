@@ -8,6 +8,7 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 | --- | --- |
 | `migraciones/20261110000001_esquema_inicial.sql` | Crea las 17 tablas, las funciones, los disparadores y toda la seguridad (RLS) |
 | `migraciones/20261229000001_refuerzo_seguridad.sql` | Cierra permisos, corrige límites y consumo, y añade el registro de importaciones |
+| `migraciones/20261230000001_importacion_atomica.sql` | Publica los precios de una sola vez: o todos o ninguno |
 | `semillas.sql` | Rellena los catálogos: combustibles, servicios y límites por tipo de cuenta |
 | `functions/importar-precios/index.ts` | Edge Function: descarga los precios del Ministerio y avisa de las alertas cumplidas |
 | `migraciones/20261110000002_programar_importacion.sql` | Ejecuta la función cada 30 minutos |
@@ -15,7 +16,7 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 ## Puesta en marcha (unos 15 minutos)
 
 1. **Crea el proyecto** en [supabase.com](https://supabase.com): New project → nombre `litrogo` → región **Central EU (Frankfurt)** o **West EU (Ireland)**.
-2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después `semillas.sql` → Run y, por último, `migraciones/20261229000001_refuerzo_seguridad.sql` → Run. **Si ya tenías la base creada, ejecuta solo `semillas.sql` y esta última**: se puede repetir sin perder datos.
+2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después, en este orden, `semillas.sql`, `migraciones/20261229000001_refuerzo_seguridad.sql` y `migraciones/20261230000001_importacion_atomica.sql`. **Si ya tenías la base creada, ejecuta solo estos tres**: se pueden repetir sin perder datos. Despliega después la función nueva: la antigua ya no podrá importar y dará error, sin tocar los precios.
 3. **Configura el correo**: Authentication → Sign In / Providers → Email: deja activada la confirmación del correo. En Authentication → URL Configuration pon la dirección donde publiques la web (por ejemplo `https://eldaannn23.github.io/LitroGo/`) en *Site URL* y en *Redirect URLs*.
 4. **Importa los precios** (necesario para guardar favoritos y opiniones en la nube):
    - Edge Functions → Deploy a new function → nombre `importar-precios` → pega `functions/importar-precios/index.ts` → desactiva **Verify JWT** → Deploy.
@@ -36,7 +37,21 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 select * from public.importaciones order by id desc limit 10;
 ```
 
-Si no aparece una fila nueva cada 30 minutos, mira los registros de la función.
+Si no aparece una fila nueva cada 30 minutos, mira los registros de la función. La columna `error` dice qué falló; mientras tanto siguen publicados los precios anteriores.
+
+### Cómo se importa
+
+La función divide la lista en lotes y los deja en una zona de espera que nadie puede leer. Cuando han llegado todos, `publicar_importacion()` los pasa a la vez en una transacción. Si falla un lote, falta una estación o la lista es mucho más corta que la anterior (menos del 90 % de gasolineras o del 80 % de precios), no se publica nada. Pasados dos días sin importar se acepta una lista más corta, por si el cambio fuera real.
+
+## Probar tu proyecto real
+
+Las pruebas normales usan una base simulada. Para comprobar un proyecto de verdad, mejor uno de pruebas:
+
+```bash
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_CLAVE_PUBLICA=sb_publishable_... SUPABASE_CLAVE_SERVIDOR=sb_secret_... npm run test:supabase
+```
+
+Crea dos usuarios temporales sin enviar correos, comprueba permisos, límites, exportación y borrado, y los elimina. No guardes la clave secreta en ningún archivo del repositorio. No cubre los correos de confirmación y recuperación, `pg_cron` ni si la función cabe en los límites de tu plan: eso hay que verlo a mano.
 
 **Nunca** pongas la **Secret key** (`sb_secret_...`) ni la `service_role` en `js/config.js`: se saltan todas las reglas. La web lo detecta y se niega a usarla.
 
@@ -52,4 +67,4 @@ La primera vez que entras en un dispositivo, lo que tenías guardado en él se s
 
 ## Pruebas en local
 
-Desde la carpeta principal: `npm install` y `npm test` (ver el `README.md`). No tocan ningún proyecto de Supabase real.
+Desde la carpeta principal: `npm install` y `npm test` (ver el `README.md`). `npm test` no toca ningún proyecto de Supabase real.

@@ -54,7 +54,9 @@ Para publicarla gratis: sube la carpeta a GitHub Pages, Netlify o Cloudflare Pag
 ### Cómo se evita enseñar precios viejos
 
 - La copia local vale 30 minutos. Si el Ministerio no responde se usa la última copia de hasta 72 horas, **con un aviso que dice de cuándo es**. Pasado ese tiempo no se enseña nada.
-- Las respuestas incompletas, sin fecha o con muy pocas estaciones se rechazan.
+- Si el Ministerio tarda más de 8 segundos y hay copia, se enseña la copia con su aviso y se cambia al llegar lo nuevo.
+- Las respuestas incompletas, con muy pocas estaciones, sin fecha o con una fecha imposible o futura se rechazan.
+- Si falla una provincia vecina, el buscador enseña las demás y avisa de que puede faltar alguna gasolinera.
 - Las tendencias solo se calculan con 7 días o más de precios oficiales, indican el periodo usado y no se presentan como una previsión segura.
 
 ### Distancias
@@ -73,7 +75,19 @@ Sin cuenta, todo se queda en el `localStorage` del navegador. Con cuenta (Supaba
 
 Las alertas se comprueban al abrir cualquier página y cada media hora mientras siga abierta. Con la web cerrada solo llegan si hay cuenta, el servidor está configurado y la persona ha activado los avisos.
 
+## Antes de abrir la web al público
+
+Esto solo puede hacerlo el responsable de la web:
+
+1. **Completar `privacidad.html`**: busca `[PENDIENTE` (nombre o razón social, NIF, dirección, correo de contacto, región y contratos de Supabase, plazos y edad mínima) y haz que lo revise un profesional. Hasta entonces la página se anuncia como borrador.
+2. **Supabase**: el proyecto que figura en `js/config.js` no responde. Hay que crear otro o reactivarlo, seguir `supabase/LEEME.md` y ejecutar `npm run test:supabase`.
+3. **Correo**: configurar un servidor SMTP propio. El de Supabase es solo para pruebas y envía muy pocos correos por hora.
+4. **Servicios gratuitos**: OSRM, Nominatim y Photon son servidores públicos con límites de uso y sin garantías. Con muchas visitas hace falta un proveedor propio o de pago.
+
 ## Seguridad
+
+- GitHub Pages no permite enviar cabeceras, así que no se puede impedir que otra web muestre LitroGo dentro de un marco (`frame-ancestors`). En Netlify o Cloudflare Pages sí: añade `Content-Security-Policy: frame-ancestors 'none'`.
+- Ejecuta `npm audit` de vez en cuando: las librerías del navegador también están en `package.json`, así que avisa si una tiene un fallo conocido. Al cambiar una versión hay que cambiar su firma en el código y su ruta en la CSP.
 
 - Todas las páginas llevan una política de contenido (CSP) sin scripts en línea. Las librerías externas tienen versión fija y firma SRI.
 - Si activas `GOOGLE_API_KEY`, añade `https://maps.googleapis.com` a `script-src`, `connect-src` e `img-src` de la CSP de `buscador.html`, y limita la clave a tu dominio.
@@ -81,22 +95,37 @@ Las alertas se comprueban al abrir cualquier página y cada media hora mientras 
 
 ## Pruebas
 
-Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar.
+Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar. El último resultado de cada una está en [`pruebas/RESULTADOS.md`](pruebas/RESULTADOS.md).
 
 ```bash
 npm install
 npm test
 ```
 
+`npm test` no usa internet: todo lo externo se simula y las librerías salen de `node_modules`.
+
 | Archivo | Qué comprueba |
 | --- | --- |
-| `unitarias` | Cálculos, fechas, horarios, tendencias |
-| `estatico` | Enlaces, etiquetas, secretos, CSP, SEO, contraste |
-| `base-datos` | Migraciones, permisos y RLS en un PostgreSQL embebido (PGlite) |
-| `funcion-importar` | La Edge Function real, ejecutada con Deno |
-| `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase, contra un servidor de pruebas con las mismas políticas |
-| `web` | Las páginas en Chrome, con las respuestas externas simuladas para provocar fallos |
-| `api-real` | Los servicios reales del Ministerio, Photon y OSRM (necesita internet) |
+| `unitarias` | Cálculos, fechas imposibles, cambios de hora, horarios (también en Canarias), tendencias |
+| `estatico` | Enlaces, etiquetas, secretos, CSP, SEO, contraste, servicios externos declarados en la política de privacidad |
+| `base-datos` | Migraciones, permisos, RLS, límites e importación de todo o nada, en un PostgreSQL embebido (PGlite) |
+| `funcion-importar` | La Edge Function real, con Deno, y fallos provocados en cada paso de la importación |
+| `avisos` | Avisos push desde la función: caducados, averiados y repetidos (servicio de avisos simulado) |
+| `cuentas` | Registro, entrada, salida y recuperación de contraseña en Chrome (servidor de cuentas simulado) |
+| `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
+| `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
+| `guion-supabase` | Que el guion para un Supabase real funciona, contra el simulador |
+
+Para repetir las de la web en otra fecha, por ejemplo la noche del cambio de hora: `RELOJ=2026-10-25T00:30:00Z npm run test:web`.
+
+Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte. Si un servicio externo está caído, la prueba sale como **omitida** y con el motivo, no como aprobada:
+
+| Orden | Qué comprueba |
+| --- | --- |
+| `npm run test:api` | Ministerio, Photon y OSRM reales |
+| `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal |
+| `npm run test:publicada` | La web publicada en GitHub Pages |
+| `npm run test:supabase` | Un proyecto **real** de Supabase. Sin credenciales no se ejecuta (ver `supabase/LEEME.md`) |
 
 ## Logo
 
