@@ -12,20 +12,20 @@ import { arrancarFuncion, cruda, lista, madrid } from "../ayuda/funcion.mjs";
 
 const PG = process.env.PG_SUPABASE, skip = !PG && "NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)";
 const leer = (r) => readFileSync(new URL("../../supabase/" + r, import.meta.url), "utf8"), PUERTO = 8797, A = "a".repeat(40), C = "c".repeat(40);
-let b, sb, fn; const vivo = setInterval(() => {}, 1000);
+let b, editor, sb, fn; const vivo = setInterval(() => {}, 1000);
 const uno = async (q, p) => (await b.admin(q, p)).rows[0], filas = async (q) => (await b.admin(q)).rows;
 /** El guion tal cual, con los valores puestos. Solo se cambia la forma de la dirección, porque aquí la función está en este equipo. */
 const correr = async (secreto, url = `http://127.0.0.1:${PUERTO}`, local = true) => {
   let sql = leer("programar_importacion.sql"); const forma = "'^https://[a-z0-9-]+\\.supabase\\.co$'"; assert.ok(sql.includes(forma)); if (local) sql = sql.replace(forma, () => "'^http://127\\.0\\.0\\.1:\\d+$'");
   sql = sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=';)/, url).replace(/'CAMBIA-ESTE-SECRETO'(?=;)/, `'${secreto}'`);
-  try { return await b.pg.exec(sql); } catch (e) { await b.pg.exec("rollback").catch(() => {}); throw e; }
+  try { return await editor.pg.exec(sql); } catch (e) { await editor.pg.exec("rollback").catch(() => {}); throw e; }
 };
 const extensiones = async () => (await filas("select extname from pg_extension where extname in ('pg_cron', 'pg_net') order by 1")).map((x) => x.extname);
 const programadas = () => filas("select jobname, schedule, active from cron.job where command like '%importar-precios%'"), secretos = async () => Object.fromEntries((await filas("select name, decrypted_secret s from vault.decrypted_secrets where name like 'litrogo%'")).map((x) => [x.name, x.s]));
 const hasta = async (f, que, s = 60) => { for (const t = Date.now(); Date.now() - t < s * 1000;) { const r = await f(); if (r) return r; await new Promise((ok) => setTimeout(ok, 500)); } assert.fail("no ha pasado en " + s + " s: " + que); };
 const poner = (g95, min) => (fn.respuesta = lista([1, 2, 3].map((i) => cruda(i, g95)), madrid(Date.now() - min * 60000)));
 before(async () => {
-  if (skip) return; b = await abrirBase(PG); sb = await crearServidor(b);
+  if (skip) return; b = await abrirBase(PG); editor = await abrirBase(PG); /* como el SQL Editor: su propia conexión, porque el script espera a que la función consulte la base */ sb = await crearServidor(b);
   fn = await arrancarFuncion(sb, { puerto: PUERTO, env: { CRON_SECRET: A } });
 }, { timeout: 90000 });
 after(() => { clearInterval(vivo); fn?.cerrar(); sb?.cerrar(); });

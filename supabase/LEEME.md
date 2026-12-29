@@ -28,7 +28,8 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
    - SQL Editor → pega `programar_importacion.sql`, cambia las dos líneas marcadas con `<<<` (la URL y el mismo `CRON_SECRET`) y ejecútalo entero. No guardes en el repositorio el archivo ya rellenado. Antes de programar nada, revisa los valores, activa `pg_net` y `pg_cron` y llama a la función para comprobar que el secreto es el mismo que `CRON_SECRET`. Si algo no cuadra, dice qué es y conserva la programación que hubiera. Se puede repetir para cambiar los datos: siempre queda una sola.
      - **Permisos:** ejecútalo en el SQL Editor, que usa el rol `postgres`. Ese rol puede activar las dos extensiones, programar tareas y escribir en Vault (`supabase_vault`, que Supabase ya trae activada). No hace falta dar permisos a nadie más: ni `anon` ni `authenticated` deben poder leer Vault o las tareas.
      - **Cambiar el secreto:** pon primero el nuevo en `CRON_SECRET` y ejecuta el archivo justo después. Mientras no coincidan, las llamadas programadas reciben un 401 y no importan nada; los precios publicados se quedan.
-   - Lanza la primera importación con la consulta del final del archivo.
+   - Lanza la primera importación con la consulta del final del archivo. Después mira `select * from importaciones order by id desc limit 5;`: tiene que haber una fila sin error y con más de 10.000 estaciones.
+     - **Compruébalo antes de seguir: puede que el Ministerio no acepte la conexión desde Supabase.** El 29/12/2026 contestaba desde un ordenador en España, pero no desde los servidores de GitHub (en Estados Unidos): la conexión se quedaba sin respuesta. No se ha podido probar desde Supabase. Si en `importaciones.error` sale `timed out` o un fallo de conexión, eso es lo que pasa. Los precios de la web no dependen de esto (los pide el navegador de cada persona), pero sin importación no hay avisos push, ni favoritos u opiniones en la cuenta.
 5. **Conecta la web**: Project Settings → API Keys → copia la **Project URL** y la **Publishable key** (`sb_publishable_...`) en `js/config.js`.
 6. **Publica la web** en `https://` (Netlify, Cloudflare Pages o GitHub Pages). Abierta con doble clic funciona el inicio de sesión, pero no los enlaces de confirmación ni los de recuperar la contraseña.
 
@@ -62,7 +63,7 @@ Antes de escribir nada, la base revisa todas las fichas y todos los precios. Si 
 
 La respuesta de la función lo cuenta: `push` (enviados), `caducadas` (dispositivos borrados), `fallidas`, `inciertas` y `pendientes`.
 
-Medido el 29/12/2026 con la lista real (11.470 gasolineras y 39.233 precios) en un ordenador, **no en Supabase**: menos de 0,5 s de procesador y 220 MB de memoria en la función, y unos 2,5 s en `publicar_importacion()`. El plan gratuito permite 2 s y 256 MB por ejecución: la memoria va justa, así que mira el consumo real en Edge Functions → importar-precios → Metrics.
+Medido el 29/12/2026 con la lista real (unas 11.470 gasolineras y 39.200 precios) en un ordenador, **no en Supabase**: menos de 0,5 s de procesador, unos 145 MB de memoria en la función y unos 2,5 s en `publicar_importacion()`. El plan gratuito permite 2 s y 256 MB. Si el mismo proceso hace varias importaciones seguidas, la memoria sube hasta unos 300 MB y ahí se queda (no es una fuga, tarda en limpiarse): con una cada 30 minutos no debería pasar, pero no la lances a mano muchas veces seguidas y mira el consumo real en Edge Functions → importar-precios → Metrics.
 
 ## Probar tu proyecto real
 
