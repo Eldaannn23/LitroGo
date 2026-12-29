@@ -22,6 +22,13 @@ test("comprobar el secreto (lo usa programar_importacion.sql) no importa nada", 
   sb.estado.fallar = () => true; try { assert.equal((await pedir("secreto", '{"comprobar": true}'))[0], 500); } finally { sb.estado.fallar = null; }
   assert.equal(Number((await base.admin("select count(*) from importaciones")).rows[0].count), 0);
 });
+test("si no se llega al Ministerio, el error dice el fallo de cada dirección y si la función está fuera de la UE", async () => {
+  for (const [region, fuera] of [["us-east-1", true], ["eu-west-2", true], ["eu-central-2", true], ["eu-central-1", false], ["", false]]) {
+    const f = await arrancarFuncion(sb, { puerto: 8798, env: { SB_REGION: region, MINISTERIO_API: "http://127.0.0.1:1/" } });
+    try { const r = await f.llamar(); assert.equal(r.st, 502); assert.match(r.j.error, /^127\.0\.0\.1: /); assert.equal(/solo admite conexiones desde la Unión Europea/.test(r.j.error), fuera, region + " " + r.j.error); } finally { f.cerrar(); }
+  }
+  await base.admin("delete from importaciones");
+});
 test("importa precios, descarta coordenadas imposibles y admite repetidas", async () => {
   respuesta = lista([cruda(1), cruda(1, "1,900"), cruda(2), cruda(4), cruda(3, "1,600", { Latitud: "0,000000" }), cruda("", "1,100"), cruda(5, "0,2004")], madrid(Date.now() - 3600000));
   const r = await llamar();

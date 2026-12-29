@@ -66,7 +66,7 @@ test("buscador: dirección inexistente, sugerencias con teclado y fuera de Espa�
 });
 test("caída del Ministerio: lo dice, se recupera y nunca da por actuales precios viejos", async () => {
   const { p, red, ctx } = await abrir("buscador.html?q=sol", { red: { ministerio: false } });
-  await espera(p, "#lista", "No se pudieron descargar"); red.ministerio = true; await p.click("#reintentar"); await espera(p, "#cuenta", "gasolineras");
+  await espera(p, "#lista", "fuera de la Unión Europea"); red.ministerio = true; await p.click("#reintentar"); await espera(p, "#cuenta", "gasolineras");
   await envejecer(p, 30);
   red.ministerio = false; await p.goto(s.url + "buscador.html"); await espera(p, "#aviso-datos", "no son de ahora"); assert.match(await p.innerText("#aviso-datos"), /30 horas/);
   red.ministerio = true; await p.reload(); await espera(p, "#cuenta", "gasolineras"); await p.waitForTimeout(300); assert.equal(await p.locator("#aviso-datos").count(), 0); await ctx.close();

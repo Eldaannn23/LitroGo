@@ -26,6 +26,10 @@ const APIS = Deno.env.get("MINISTERIO_API") ? [Deno.env.get("MINISTERIO_API")!] 
   "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
 ];
+// El Ministerio corta las conexiones de fuera de la Unión Europea (comprobado el 30/12/2026: también las de Londres y Zúrich).
+// programar_importacion.sql pide Fráncfort; si aun así se ejecuta en otro sitio, el error lo dice.
+const REGIONES_UE = ["eu-central-1", "eu-west-1", "eu-west-3", "eu-north-1"];
+const fueraDeLaUE = () => { const r = Deno.env.get("SB_REGION"); return r && !REGIONES_UE.includes(r) ? ` (la función se ha ejecutado en ${r}, y el Ministerio solo admite conexiones desde la Unión Europea: hay que llamarla con "x-region: eu-central-1")` : ""; };
 const MIN_ESTACIONES = Number(Deno.env.get("MIN_ESTACIONES") || 8000);   // España tiene más de 11.000
 const MAX_MS = Number(Deno.env.get("MAX_MS") || 100000);   // Supabase corta a los 150 s en el plan gratuito: pasado esto no se empiezan más avisos
 const MAX_HORAS = 24;                                                     // datos más viejos no se importan como actuales
@@ -109,8 +113,9 @@ async function mismoSecreto(a: string, b: string): Promise<boolean> {
 
 type Estacion = NonNullable<ReturnType<typeof convertir>>;
 async function descargar(): Promise<{ fecha: string; estaciones: Estacion[]; descartadas: number }> {
-  let ultimo = "sin respuesta";
+  const fallos: string[] = [];   // los de todas las direcciones: el de la de reserva no tapa el de la principal
   for (const url of APIS) {
+    let ultimo = "";
     try {
       const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "LitroGo/1.1 (importador de precios)" }, signal: AbortSignal.timeout(60000) });
       if (!r.ok) { ultimo = "Ministerio HTTP " + r.status; await r.body?.cancel(); continue; }
@@ -126,9 +131,10 @@ async function descargar(): Promise<{ fecha: string; estaciones: Estacion[]; des
       for (const e of lista.map(convertir)) if (e && !unicas.has(e.id)) unicas.set(e.id, e);
       if (unicas.size < MIN_ESTACIONES * 0.9) { ultimo = `respuesta incompleta (${unicas.size} estaciones válidas de ${lista.length})`; continue; }
       return { fecha, estaciones: [...unicas.values()], descartadas: lista.length - unicas.size };
-    } catch (err) { ultimo = String((err as Error)?.message || err).slice(0, 200); }
+    } catch (err) { ultimo = String((err as Error)?.message || err).slice(0, 200) + fueraDeLaUE(); }
+    finally { if (ultimo) fallos.push(`${new URL(url).hostname}: ${ultimo}`); }
   }
-  throw new Error(ultimo);
+  throw new Error(fallos.join(" | "));
 }
 
 type Alerta = { alerta_id: string; usuario_id: string; rotulo: string; combustible_id: string; precio: number; precio_objetivo: number };

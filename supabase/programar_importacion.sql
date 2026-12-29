@@ -16,6 +16,10 @@
 --      deja una sola y comprueba que todo ha quedado como debe.
 -- Se puede repetir para cambiar los datos: nunca quedan dos.
 --
+-- La función se ejecuta siempre en Fráncfort (cabecera x-region): el Ministerio
+-- solo admite conexiones desde la Unión Europea. Si esa región tuviera una avería,
+-- cambia eu-central-1 por eu-west-1 (Irlanda) o eu-west-3 (París). Londres y Zúrich NO valen.
+--
 -- Qué necesita: el rol "postgres", que es el del SQL Editor, y las
 -- extensiones pg_cron (la programación), pg_net (la llamada) y
 -- supabase_vault (los secretos; Supabase la trae ya activada).
@@ -47,7 +51,7 @@ begin
 
   execute $q$ select net.http_post(url := $1, headers := $2, body := '{"comprobar": true}'::jsonb, timeout_milliseconds := 20000) $q$
     into v_peticion
-    using v_url || '/functions/v1/importar-precios', jsonb_build_object('Content-Type', 'application/json', 'x-litrogo-cron', v_secreto);
+    using v_url || '/functions/v1/importar-precios', jsonb_build_object('Content-Type', 'application/json', 'x-region', 'eu-central-1', 'x-litrogo-cron', v_secreto);
 
   -- solo la ve esta conexión, y los valores se borran en cuanto se han usado
   drop table if exists pg_temp.litrogo_programar;
@@ -119,6 +123,7 @@ begin
     url     := (select decrypted_secret from vault.decrypted_secrets where name = 'litrogo_url') || '/functions/v1/importar-precios',
     headers := jsonb_build_object(
                  'Content-Type', 'application/json',
+                 'x-region', 'eu-central-1',
                  'x-litrogo-cron', (select decrypted_secret from vault.decrypted_secrets where name = 'litrogo_cron')),
     body    := '{}'::jsonb,
     timeout_milliseconds := 150000
@@ -144,7 +149,7 @@ select 'Programada: cada 30 minutos. El secreto coincide con CRON_SECRET y Vault
 -- Para lanzarla una vez a mano (por ejemplo, justo después de programarla):
 --   select net.http_post(
 --     url := (select decrypted_secret from vault.decrypted_secrets where name = 'litrogo_url') || '/functions/v1/importar-precios',
---     headers := jsonb_build_object('Content-Type','application/json','x-litrogo-cron',
+--     headers := jsonb_build_object('Content-Type','application/json','x-region','eu-central-1','x-litrogo-cron',
 --                (select decrypted_secret from vault.decrypted_secrets where name = 'litrogo_cron')),
 --     body := '{}'::jsonb, timeout_milliseconds := 150000);
 -- Para ver el resultado: select * from net._http_response order by id desc limit 5;

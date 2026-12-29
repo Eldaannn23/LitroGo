@@ -286,7 +286,7 @@
     const fuera = err.message === "FUERA_DE_ESPANA";
     estado.resultados = []; estado.faltan = []; pintarFaltan(); pintarStats([]); pintarMapa();
     $("#lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>${fuera ? "Ese punto está fuera de España" : "No se pudieron descargar los precios"}</h3>
-      <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos."}</p>
+      <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos. Si estás fuera de la Unión Europea, el Ministerio no admite la conexión."}</p>
       ${fuera ? "" : '<p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="reintentar" type="button">Reintentar</button></p>'}</div>`;
     $("#cuenta").textContent = fuera ? "Sin resultados" : "Error al cargar";
     const b = $("#reintentar"); if (b) b.onclick = () => buscarDesde(estado.origen);

@@ -687,7 +687,7 @@
     try { d = await GR.datosZona(o.lat, o.lon, Math.max(25, radio)); }
     catch {
       if (turno !== cerca.turno) return;
-      $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>No se pudieron descargar los precios</h3><p>El servicio del Ministerio no responde ahora mismo. Inténtalo en unos minutos.</p><p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="cerca-reintentar" type="button">Reintentar</button></p></div>`;
+      $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>No se pudieron descargar los precios</h3><p>El servicio del Ministerio no responde ahora mismo. Inténtalo en unos minutos. Si estás fuera de la Unión Europea, el Ministerio no admite la conexión.</p><p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="cerca-reintentar" type="button">Reintentar</button></p></div>`;
       $("#cerca-reintentar").onclick = () => calcularCerca(); $("#cerca-ayuda").textContent = ""; return;
     }
     if (turno !== cerca.turno) return;

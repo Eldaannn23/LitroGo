@@ -20,6 +20,7 @@ const EXTENSIONES = `create schema vault; create schema cron; create schema net;
   create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$
   declare f public.funcion; r bigint; si boolean; begin
     if body <> '{"comprobar": true}' then raise exception 'eso importaría precios'; end if;
+    if headers->>'x-region' is distinct from 'eu-central-1' then raise exception 'sin región: el Ministerio solo admite conexiones de la UE'; end if;
     update public.funcion set llamadas = llamadas + 1 returning * into f; si := headers->>'x-litrogo-cron' = f.secreto;
     insert into net._http_response (status_code, content, error_msg) select x.a, x.b, x.c from (values
       ('bien', case when si then 200 else 401 end, case when si then '{"comprobacion":"litrogo","base":true}' else '{"error":"no autorizado"}' end, null),
@@ -52,6 +53,7 @@ test("si el secreto no es el de la función, o la función no responde bien, no 
 });
 test("primera instalación y segunda ejecución: cambia los datos, no duplica, quita las repetidas y reactiva", async () => {
   const x = await crear(), r = await x.correr(URL_A, A); assert.match(r.at(-1).rows[0].resultado, /Programada/);
+  assert.match((await x.uno("select command c from cron.job")).c, /'x-region', 'eu-central-1'/, "también la programada");
   const una = await x.foto(); await x.correr(URL_A + "/", A); assert.equal(await x.foto(), una, "repetir lo mismo no cambia nada");
   for (const [n, c] of [["vieja", "select 1 -- https://abc.supabase.co/functions/v1/importar-precios"], [null, "select 2 -- /functions/v1/importar-precios"], ["ajena", "vacuum"]]) await x.admin("insert into cron.job (jobname, schedule, command) values ($1, '0 * * * *', $2)", [n, c]);
   await x.admin("update cron.job set active = false where jobname like 'litrogo%'"); await x.admin("update funcion set secreto = $1", [C]);
