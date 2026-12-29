@@ -1,26 +1,26 @@
 # Resultados de las pruebas
 
 <!-- generado -->
-Código probado: commit `00f96e45860cd9908f73ec7cecd0eb0795d97d74`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
+Código probado: commit `555a0a34b3199d13bea6b7ef9853e95f59d5298b`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
 
 | Orden | Resultado | Real o simulado |
 | --- | --- | --- |
 | `npm ci` | **Correcto** | En una copia limpia |
-| `npm test` | **193 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
+| `npm test` | **196 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
 | `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
-| `npm run test:enlaces` | **NO EJECUTADA** | |
-| `npm run test:seguridad` | **NO EJECUTADA** | |
+| `npm run test:enlaces` | **7 aprobadas, 0 fallos, 0 omitidas** | Enlaces, archivos y textos |
+| `npm run test:seguridad` | **7 aprobadas, 0 fallos, 0 omitidas** | Secretos, versiones, firmas y flujos de GitHub |
 | `npm run test:postgres (PostgreSQL 15)` | **77 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
 | `npm run test:postgres (PostgreSQL 17)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
 | `npm run test:postgres (PostgreSQL 18)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
 | `npm audit` | **Correcto** | Fallos conocidos en las librerías |
 | `RELOJ=2026-10-25T00:30:00Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | La hora repetida de octubre. Servicios simulados |
 | `RELOJ=2026-03-29T01:00:30Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | Recién saltada la hora de marzo. Servicios simulados |
-| `npm run test:api` | **3 aprobadas, 0 fallos, 0 omitidas** | Ministerio, Photon y OSRM **reales** |
+| `npm run test:api` | **4 aprobadas, 0 fallos, 0 omitidas** | Ministerio, Photon y OSRM **reales** |
 | `npm run test:importacion` | **2 aprobadas, 0 fallos, 0 omitidas** | Lista **real** del Ministerio y función real en PostgreSQL 17 **real**. No es Supabase |
 | `npm run test:push` | **4 aprobadas, 0 fallos, 0 omitidas** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
 | `PUBLICADA=http://localhost… npm run test:publicada` | **5 aprobadas, 0 fallos, 0 omitidas** | Esta rama servida **en local**, con los servicios **reales** |
-| `npm run test:publicada` | **FALLO: 4 fallos**, 0 aprobadas, 1 omitidas | La web **publicada hoy**, que es la de `main`, sin nada de estos PR |
+| `npm run test:publicada` | **NO COMPROBADA: 1 omitidas sin ejecutar**, 4 aprobadas | La web **publicada hoy**, que es la de `main`: todavía no lleva esta rama |
 | `npm run test:extensiones` | **NO COMPROBADA: 5 omitidas sin ejecutar**, 0 aprobadas | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
 | `npm run test:supabase` | **NO COMPROBADA: 6 omitidas sin ejecutar**, 0 aprobadas | Un proyecto **real** de Supabase |
 
@@ -136,6 +136,9 @@ SALIDA 0
 ✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
 ✔ misma fecha con un precio menos: no se queda el de antes
 ✔ informe: solo es aprobado lo que ha terminado, sin fallos y sin omitidas
+✔ resumen de GitHub: aprobada, fallida, omitida, cancelada y sin ejecutar son cinco cosas distintas, y solo la primera sale bien
+✔ el resumen entiende la salida de verdad de node --test
+✔ flujos: los servicios de otros no se lanzan en los PR, y ningún fallo se esconde
 ✔ RESULTADOS.md: cada fila dice lo mismo que su detalle
 ✔ avisos: distingue entre Google, la red y el navegador
 ✔ service worker: una bajada nueva vuelve a sonar; el mismo aviso repetido, no; y solo se abren páginas de LitroGo
@@ -233,7 +236,7 @@ SALIDA 0
   ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
   ✔ el campo de dirección marca el foco
 ✔ web
-ℹ pass 193
+ℹ pass 196
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -243,6 +246,40 @@ SALIDA 0
 ### npm run test:tipos
 
 ```
+SALIDA 0
+```
+
+### npm run test:enlaces
+
+```
+✔ todos los enlaces y archivos locales existen
+✔ identificadores únicos, etiquetas con su campo e ids que usa el código
+✔ SEO: título, descripción, canónica, sitemap y páginas privadas fuera del índice
+✔ el menú, la portada y el README cuentan los mismos 10 apartados
+✔ contraste de los textos (WCAG AA, 4,5:1) en claro y oscuro
+✔ el service worker guarda archivos que existen y no toca los precios
+✔ la guía de Supabase coincide con los archivos: todas las migraciones, en orden, y todos los secretos
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+SALIDA 0
+```
+
+### npm run test:seguridad
+
+```
+✔ sin código en línea y con política de contenido en todas las páginas
+✔ no hay secretos en los archivos ni en el historial de git
+✔ privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos
+✔ la función del servidor y la web usan versiones fijas
+✔ js/config.js solo lleva claves públicas
+✔ las librerías externas llevan la firma del archivo exacto que se ha probado
+✔ los flujos de GitHub: solo lectura, acciones fijadas y sin secretos en los de los PR
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
 SALIDA 0
 ```
 
@@ -625,10 +662,11 @@ SALIDA 0
 ### npm run test:api
 
 ```
+✔ direcciones (Photon)
+✔ distancias por carretera (OSRM)
 ✔ listado completo: tamaño, fecha, sin duplicados y precios razonables
 ✔ provincia e histórico por municipio y combustible
-✔ direcciones y rutas
-ℹ pass 3
+ℹ pass 4
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -638,9 +676,9 @@ SALIDA 0
 ### npm run test:importacion
 
 ```
-   {"ok":true,"fecha":"2026-12-29T23:27:02.000Z","descartadas":1,"cambios":39226,"precios":39226,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7703}
+   {"ok":true,"fecha":"2026-12-29T23:45:12.000Z","descartadas":1,"cambios":39225,"precios":39225,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7324}
 ✔ la función descarga del Ministerio de verdad y publica todas las gasolineras
-✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y un fallo a medias
+✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y fallos a medias, también de PostgreSQL
 ℹ pass 2
 ℹ fail 0
 ℹ cancelled 0
@@ -668,10 +706,10 @@ SALIDA 0
 ```
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ✔ la versión publicada es la de esta carpeta
-   móvil: Precios oficiales del 30/12/2026 0:27
+   tableta: Precios oficiales del 30/12/2026 0:45
+   ordenador: Precios oficiales del 30/12/2026 0:45
+   móvil: Precios oficiales del 30/12/2026 0:45
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-   ordenador: Precios oficiales del 30/12/2026 0:27
-   tableta: Precios oficiales del 30/12/2026 0:27
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✔ en Chrome
@@ -685,20 +723,20 @@ SALIDA 0
 ### npm run test:publicada
 
 ```
-✖ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
+✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ﹣ la versión publicada es la de esta carpeta # PUBLICADA OTRA VERSIÓN: difieren js/comun.js, js/principal.js, js/nube.js, js/herramientas.js, sw.js, css/estilos.css. Estas pruebas valen para la publicada, no para esta carpeta
-  ✖ móvil: las páginas abren sin errores y el buscador da precios reales
-  ✖ tableta: las páginas abren sin errores y el buscador da precios reales
-  ✖ ordenador: las páginas abren sin errores y el buscador da precios reales
-✖ en Chrome
-ℹ pass 0
-ℹ fail 4
+   móvil: Precios oficiales del 30/12/2026 0:45
+  ✔ móvil: las páginas abren sin errores y el buscador da precios reales
+   ordenador: Precios oficiales del 30/12/2026 0:45
+   tableta: Precios oficiales del 30/12/2026 0:45
+  ✔ tableta: las páginas abren sin errores y el buscador da precios reales
+  ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
+✔ en Chrome
+ℹ pass 4
+ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 1
-✖ móvil: las páginas abren sin errores y el buscador da precios reales
-✖ tableta: las páginas abren sin errores y el buscador da precios reales
-✖ ordenador: las páginas abren sin errores y el buscador da precios reales
-SALIDA 1
+SALIDA 0
 ```
 
 ### npm run test:extensiones
