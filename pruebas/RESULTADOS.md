@@ -26,6 +26,21 @@ Código probado: commit `e8226346a8fa78d0d4a8ede6adba6e310006f7ac`, el 29 de dic
 
 <!-- fin -->
 
+## Fallos corregidos en la fase 5
+
+| Fallo | Prueba |
+| --- | --- |
+| Un combustible desconocido o un precio nulo, escrito como texto o fuera de rango se detectaba a mitad de la publicación (se deshacía, pero sin decir qué dato era), y un precio enviado como texto se aceptaba. Ahora se revisa todo antes de escribir | `importacion`, `postgres/concurrencia` |
+| El turno de los avisos duraba 10 minutos y no se renovaba: una ejecución lenta seguía enviando cuando ya había entrado otra | `turnos` |
+| Un turno caducado mientras se esperaba a otra consulta se daba por renovado (solo se veía con PostgreSQL real) | `postgres/concurrencia` |
+| Un servicio de avisos que contesta a cuentagotas dejaba la función esperando sin fin | `turnos` |
+| `programar_importacion.sql` activaba extensiones y programaba sin saber si el secreto era el de la función | `programar`, `extensiones/programar` |
+| Los avisos ponían €/L en los combustibles que se venden por kilo | `turnos` |
+| Una segunda bajada de precio sustituía al aviso anterior sin volver a sonar | `informe` |
+| La prueba de avisos se rendía a los 25 s y no decía por qué. En un Chrome recién creado, Google a veces rechaza el primer registro (`PHONE_REGISTRATION_ERROR`) y Chrome espera unos 20 s antes de repetirlo | `con-internet/push`, `informe` |
+| El informe de la fase 4 daba los avisos reales por aprobados cuando la última ejecución estaba omitida. Ahora la tabla se genera de las salidas | `informe` |
+| Al clonar en Windows, los archivos cambiaban de saltos de línea y fallaba una prueba | `seguridad` |
+
 ## Fallos reproducidos en la fase 4 (auditoría final)
 
 Cada prueba fallaba con el código de la fase 3 y pasa con el corregido.
@@ -50,3 +65,21 @@ Cada prueba fallaba con el código de la fase 3 y pasa con el corregido.
 | Sin conexión, una página no visitada enseñaba la portada | `web` |
 | Títulos que saltaban un nivel, tablas que no se movían con el teclado, textos con poco contraste y un campo sin foco visible | `web`, `estatico` |
 
+## En GitHub
+
+Lo que allí se ejecuta y aquí no:
+
+- **Programación con `pg_cron`, `pg_net` y Vault**, en la base oficial de Supabase 15.20 y 17.12: 5 aprobadas en cada una. Incluye las migraciones con el rol `postgres`, la primera instalación, la segunda ejecución, un secreto distinto y una importación lanzada por `pg_cron`. Es su base de datos, **no un proyecto de Supabase**.
+- **Avisos push reales**: 4 aprobadas en Linux.
+- **Los dos trabajos del Ministerio salen en rojo**: su servidor no acepta conexiones desde GitHub (también falla con `curl`). El servicio de reserva contesta 503, allí y aquí. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
+
+## No comprobado
+
+- **Un proyecto real de Supabase**: su API, Auth, los correos, los límites de la Edge Function y **si el Ministerio acepta sus conexiones**. Falta un proyecto y sus claves.
+- **La web publicada con esta versión**: GitHub Pages sirve `main`, que no se ha tocado.
+- Chrome en un móvil o una tableta físicos: se ha usado Chrome de escritorio con esos tamaños de pantalla.
+- Avisos en Firefox, Safari y Edge.
+- Comportamiento con muchas visitas a la vez.
+- La política de privacidad: le faltan los datos del responsable y la revisión de un profesional.
+
+Aparte, una revisión puntual con axe-core en las 12 páginas, en 360 y 1440 px, claro y oscuro: ningún problema detectado. No sustituye a una revisión con personas.

@@ -135,3 +135,9 @@ test("el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y 
   for (const [r, q] of [["201", "enviado"], ["200", "enviado"], ["302", "rechazado"], ["400", "rechazado"], ["404", "caducado"], ["410", "caducado"], ["429", "rechazado"], ["503", "rechazado"], ["corta", "incierto"], ["cuelga", "incierto"], ["gotea", "incierto"]]) { n = 0; const t = Date.now(); assert.equal(await m(r), q, r); assert.equal(n, 1, r + ": una sola petición, sin reintentos ni saltos"); assert.ok(Date.now() - t < 1500, r); }
   s.closeAllConnections(); await new Promise((ok) => s.close(ok)); assert.equal(await m("201", b), "rechazado", "no se llega a conectar: seguro que no ha salido");
 });
+test("el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás", async () => {
+  const textos = [], alertas = ["g95", "glp", "adblue", "gnc", "gnl", "hidrogeno"].map((c) => ({ alerta_id: c, usuario_id: "u", rotulo: c, combustible_id: c, precio: 1.2, precio_objetivo: 1.5 }));
+  const rpc = async (f, a) => ({ data: { tomar_turno: "t", alertas_a_notificar: alertas, reservar_avisos: a?.p_avisos?.map((x) => x.alerta_id) }[f] ?? null, error: null });
+  const r = await enviarAvisos({ rpc, suscripciones: async () => ({ data: [{ id: "1", creado_en: "2026-01-01" }], error: null }), borrar: async () => {}, enviar: async (_, a) => { textos.push(a.texto); return "enviado"; }, ahora: Date.now, limite: Infinity, anotar() {} });
+  assert.equal(r.avisadas, 6); for (const t of textos) assert.match(t, /^(gnc|gnl|hidrogeno)/.test(t) ? /: 1,200 €\/kg \(tu objetivo: 1,500 €\/kg\)$/ : /: 1,200 €\/L \(tu objetivo: 1,500 €\/L\)$/);
+});
