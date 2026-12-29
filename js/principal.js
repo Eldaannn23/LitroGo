@@ -9,7 +9,9 @@
     origen: null,
     combustible: GR.leer("combustible", "g95"),
     radio: GR.leer("radio", 10),
-    orden: "precio",
+    orden: ["precio", "distancia", "real"].includes(GR.leer("orden", "precio")) ? GR.leer("orden", "precio") : "precio",
+    soloAbiertas: false,
+    marca: "",
     resultados: [],
     seleccionado: null,
     mostrar: 40,
@@ -25,21 +27,30 @@
   let mapa = null, capaMarcadores = null, marcadorYo = null, circulo = null, modoGoogle = false;
   const marcadores = new Map();
 
-  function cargarScript(src) {
-    return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  /* Librerías del mapa: versión fija y firma de cada archivo. Si un CDN sirviera otra cosa, el navegador no la ejecuta. */
+  const CDNS = ["https://cdn.jsdelivr.net/npm/", "https://unpkg.com/"];
+  const LIBS = {
+    leafletJS: ["leaflet@1.9.4/dist/leaflet.js", "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"],
+    leafletCSS: ["leaflet@1.9.4/dist/leaflet.css", "sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"],
+    vectorialJS: ["maplibre-gl@4.7.1/dist/maplibre-gl.js", "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"],
+    vectorialCSS: ["maplibre-gl@4.7.1/dist/maplibre-gl.css", "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"],
+    unionJS: ["@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js", "sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+"],
+  };
+  function cargarLib(cdn, [ruta, firma]) {
+    return new Promise((ok, mal) => {
+      const css = ruta.endsWith(".css"), el = document.createElement(css ? "link" : "script");
+      if (css) { el.rel = "stylesheet"; el.href = cdn + ruta; } else el.src = cdn + ruta;
+      el.integrity = firma; el.crossOrigin = "anonymous"; el.onload = ok; el.onerror = mal;
+      document.head.appendChild(el);
+    });
   }
-  function cargarCSS(href) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l); }
 
   async function asegurarLeaflet() {
-    if (window.L?.map) return true;
-    const cdns = [
-      ["https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"],
-      ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"],
-    ];
-    for (const [js, css] of cdns) {
-      try { cargarCSS(css); await cargarScript(js); if (window.L?.map) return true; } catch {}
+    for (const cdn of CDNS) {
+      if (window.L?.map) return true;
+      try { await Promise.all([cargarLib(cdn, LIBS.leafletCSS), cargarLib(cdn, LIBS.leafletJS)]); } catch {}
     }
-    return false;
+    return !!window.L?.map;
   }
 
   /* ---------- Mapas base ----------
@@ -58,15 +69,10 @@
   function asegurarVectorial() {
     if (!promesaVectorial) promesaVectorial = (async () => {
       if (window.maplibregl && L.maplibreGL) return true;
-      const libs = [
-        ["https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css", "https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js", "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"],
-        ["https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css", "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"],
-      ];
-      for (const [css, js, plugin] of libs) {
+      for (const cdn of CDNS) {
         try {
-          cargarCSS(css);
-          if (!window.maplibregl) await cargarScript(js);
-          if (!L.maplibreGL) await cargarScript(plugin);
+          if (!window.maplibregl) await Promise.all([cargarLib(cdn, LIBS.vectorialCSS), cargarLib(cdn, LIBS.vectorialJS)]);
+          await cargarLib(cdn, LIBS.unionJS);
           if (window.maplibregl && L.maplibreGL) return true;
         } catch {}
       }
@@ -159,7 +165,7 @@
   }
   function centrarGoogle(e) {
     const f = $("#mapa-google"); if (!f) return;
-    const p = e || estado.resultados[0] || estado.origen;
+    const p = e || visibles()[0] || estado.origen;
     f.src = p ? `https://maps.google.com/maps?q=${p.lat},${p.lon}&z=${e ? 16 : 13}&hl=es&output=embed` : "https://maps.google.com/maps?q=España&z=6&hl=es&output=embed";
   }
 
@@ -198,8 +204,9 @@
     });
     circulo = L.circle([o.lat, o.lon], { radius: estado.radio * 1000, color: GR.colorTema("--acento") || "#00b86b", weight: 1.5, opacity: 0.6, fillOpacity: 0.04, dashArray: "6 6", interactive: false }).addTo(mapa);
 
-    estado.resultados.slice(0, 300).forEach((e) => {
+    visibles().slice(0, 300).forEach((e) => {
       const m = L.marker([e.lat, e.lon], {
+        title: `${e.rotulo}, ${fmtPrecio(e.precio)} €/L`, alt: `${e.rotulo}, ${fmtPrecio(e.precio)} €/L`, riseOnHover: true,
         icon: L.divIcon({ className: "contenedor-marcador", html: `<span class="marcador ${nivel(e.precio)} ${estado.seleccionado === e.id ? "sel" : ""}" data-id="${e.id}">${fmtPrecio(e.precio)}</span>`, iconSize: [0, 0] }),
       });
       m.on("click", () => seleccionar(e.id, false));
@@ -208,8 +215,8 @@
       marcadores.set(e.id, m);
     });
     if (!ajustarVista) return;
-    if (estado.resultados.length) {
-      const b = L.latLngBounds(estado.resultados.slice(0, 25).map((e) => [e.lat, e.lon]).concat([[o.lat, o.lon]]));
+    if (visibles().length) {
+      const b = L.latLngBounds(visibles().slice(0, 25).map((e) => [e.lat, e.lon]).concat([[o.lat, o.lon]]));
       mapa.fitBounds(b, { padding: [50, 50], maxZoom: 15 });
     } else mapa.setView([o.lat, o.lon], 12);
   }
@@ -227,7 +234,7 @@
   /* ---------- Combustibles y filtros ---------- */
   function pintarChips() {
     $("#chips-combustible").innerHTML = GR.COMBUSTIBLES.map(
-      (c) => `<button type="button" class="chip ${c.id === estado.combustible ? "activo" : ""}" data-c="${c.id}">${c.nombre}</button>`
+      (c) => `<button type="button" class="chip ${c.id === estado.combustible ? "activo" : ""}" aria-pressed="${c.id === estado.combustible}" data-c="${c.id}">${c.nombre}</button>`
     ).join("");
   }
   $("#chips-combustible").addEventListener("click", (ev) => {
@@ -241,17 +248,23 @@
   radioIn.addEventListener("input", () => { $("#radio-val").textContent = radioIn.value + " km"; });
   radioIn.addEventListener("change", () => { estado.radio = +radioIn.value; GR.guardar("radio", estado.radio); if (estado.origen) calcular(); });
 
+  function pintarOrden() { document.querySelectorAll(".orden button").forEach((x) => { const si = x.dataset.orden === estado.orden; x.classList.toggle("activo", si); x.setAttribute("aria-pressed", si); }); }
   document.querySelectorAll(".orden button").forEach((b) =>
-    b.addEventListener("click", () => {
-      estado.orden = b.dataset.orden;
-      document.querySelectorAll(".orden button").forEach((x) => x.classList.toggle("activo", x === b));
-      ordenar(); pintarLista();
-    })
+    b.addEventListener("click", () => { estado.orden = b.dataset.orden; GR.guardar("orden", estado.orden); pintarOrden(); ordenar(); pintarLista(); })
   );
+  $("#f-abiertas").addEventListener("change", (ev) => { estado.soloAbiertas = ev.target.checked; estado.mostrar = 40; pintarLista(); pintarMapa(false); });
+  $("#f-marca").addEventListener("change", (ev) => { estado.marca = ev.target.value; estado.mostrar = 40; pintarLista(); pintarMapa(false); });
+  function pintarMarcas() {
+    const n = new Map();
+    estado.resultados.forEach((e) => { const k = e.rotulo.toUpperCase(); n.set(k, (n.get(k) || 0) + 1); });
+    if (estado.marca && !n.has(estado.marca)) estado.marca = "";
+    $("#f-marca").innerHTML = '<option value="">Todas las marcas</option>' + [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([m, c]) => `<option value="${esc(m)}" ${m === estado.marca ? "selected" : ""}>${esc(m)} (${c})</option>`).join("");
+  }
+  /** Resultados después de aplicar los filtros de marca y horario. */
+  const visibles = () => estado.resultados.filter((e) => (!estado.marca || e.rotulo.toUpperCase() === estado.marca) && (!estado.soloAbiertas || GR.calc.abierta(e.horario) === true));
 
   /* ---------- Datos ---------- */
-  const datos = () => GR.datos();
-
   async function buscarDesde(origen, mantenerVista = false) {
     estado.origen = origen;
     GR.guardar("ultimoOrigen", { ...origen, provisional: undefined });
@@ -261,49 +274,20 @@
     }
     if (!mantenerVista) $("#lista").innerHTML = '<div class="esqueleto"></div><div class="esqueleto"></div><div class="esqueleto"></div>';
     $("#cuenta").textContent = "Descargando precios oficiales...";
-    try {
-      const total = datos();
-      // si el listado completo no está ya disponible, se empieza con las provincias cercanas (descarga pequeña)
-      let d = await Promise.race([total.catch(() => null), new Promise((r) => setTimeout(() => r(null), 150))]);
-      if (!d) {
-        const zona = GR.estacionesZona(origen.lat, origen.lon).catch(() => total);
-        d = await Promise.race([total.catch(() => zona), zona]);
-      }
-      if (estado.origen !== origen) return; // mientras tanto se ha elegido otro punto
-      datosVista = d;
-      const pintado = !d.parcial || hayEnRadio(d);
-      if (pintado) calcular(mantenerVista);
-      if (d.parcial) {
-        try {
-          const t = await total;
-          if (datosVista === d) { datosVista = t; if (estado.origen) calcular(pintado ? true : mantenerVista); }
-        } catch (err) {
-          if (!pintado) throw err;
-          console.warn("No llegó el listado completo; se mantienen las gasolineras de la zona:", err);
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      $("#lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>No se pudieron descargar los precios</h3>
-        <p>El servicio del Ministerio no responde ahora mismo o el navegador ha bloqueado la petición. Inténtalo de nuevo en unos minutos.</p>
-        <p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="reintentar">Reintentar</button></p></div>`;
-      $("#cuenta").textContent = "Error al cargar";
-      $("#reintentar").onclick = () => buscarDesde(origen);
-    }
-  }
-
-  /* Datos que se están pintando: el listado completo o, mientras llega, el de las provincias cercanas */
-  let datosVista = null;
-  function hayEnRadio(d) {
-    const o = estado.origen, c = estado.combustible;
-    return d.estaciones.some((e) => e.precios[c] && GR.distanciaKm(o.lat, o.lon, e.lat, e.lon) <= estado.radio);
+    await calcular(mantenerVista);
   }
   // precios nuevos descargados en segundo plano: se repinta sin mover el mapa
-  window.addEventListener("datosactualizados", (ev) => {
-    if (!datosVista) return;
-    datosVista = ev.detail;
-    if (estado.origen) calcular(true);
-  });
+  window.addEventListener("datosactualizados", () => { if (estado.origen) calcular(true); });
+
+  function pintarFallo(err) {
+    const fuera = err.message === "FUERA_DE_ESPANA";
+    estado.resultados = []; pintarStats([]); pintarMapa();
+    $("#lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>${fuera ? "Ese punto está fuera de España" : "No se pudieron descargar los precios"}</h3>
+      <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos."}</p>
+      ${fuera ? "" : '<p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="reintentar" type="button">Reintentar</button></p>'}</div>`;
+    $("#cuenta").textContent = fuera ? "Sin resultados" : "Error al cargar";
+    const b = $("#reintentar"); if (b) b.onclick = () => buscarDesde(estado.origen);
+  }
 
   function pintarOrigen() {
     const o = estado.origen, el = $("#origen-txt");
@@ -317,32 +301,35 @@
     el.innerHTML = h; el.classList.remove("oculto");
   }
 
-  let turnoRutas = 0;
-  function calcular(mantenerVista = false) {
-    Promise.resolve(datosVista || datos()).then((dat) => {
-      const o = estado.origen, c = estado.combustible;
-      const lista = [];
-      for (const e of dat.estaciones) {
-        const p = e.precios[c]; if (!p) continue;
-        if (Math.abs(e.lat - o.lat) > estado.radio / 100 + 0.1) continue; // descarte rápido
-        const dist = GR.distanciaKm(o.lat, o.lon, e.lat, e.lon);
-        if (dist <= estado.radio) lista.push({ ...e, precio: p, distancia: dist, ruta: null });
-      }
-      estado.resultados = lista;
-      estado.mostrar = 40;
-      const precios = lista.map((e) => e.precio).sort((a, b) => a - b);
-      estado.cortes = [precios[Math.floor(precios.length / 3)] ?? 0, precios[Math.floor((precios.length * 2) / 3)] ?? 0];
-      estado.media = precios.length ? precios.reduce((s, p) => s + p, 0) / precios.length : null;
-      ordenar(); pintarStats(precios); pintarLista(); pintarMapa(!mantenerVista); guardarResumen(precios);
-      calcularRutas(precios);
-    });
+  let turnoRutas = 0, turnoCalculo = 0, origenRutas = "";
+  async function calcular(mantenerVista = false) {
+    const turno = ++turnoCalculo, o = estado.origen, c = estado.combustible, radio = estado.radio;
+    let dat;
+    try { dat = await GR.datosZona(o.lat, o.lon, radio); }
+    catch (err) { console.warn("Precios:", err.message); if (turno === turnoCalculo) pintarFallo(err); return; }
+    if (turno !== turnoCalculo) return; // mientras tanto se ha elegido otro punto, combustible o radio
+    const lista = [];
+    for (const e of dat.estaciones) {
+      const p = e.precios[c]; if (!p) continue;
+      const dist = GR.distanciaKm(o.lat, o.lon, e.lat, e.lon);
+      if (dist <= radio) lista.push({ ...e, precio: p, distancia: dist, ruta: null });
+    }
+    // las rutas ya calculadas solo valen si el punto de partida es el mismo
+    if (mantenerVista && origenRutas === o.lat + "," + o.lon) { const antes = new Map(estado.resultados.map((e) => [e.id, e.ruta])); lista.forEach((e) => { e.ruta = antes.get(e.id) || null; }); }
+    if (!mantenerVista) estado.mostrar = 40;
+    estado.resultados = lista;
+    const precios = lista.map((e) => e.precio).sort((a, b) => a - b);
+    estado.cortes = [precios[Math.floor(precios.length / 3)] ?? 0, precios[Math.floor((precios.length * 2) / 3)] ?? 0];
+    estado.media = precios.length ? precios.reduce((s, p) => s + p, 0) / precios.length : null;
+    ordenar(); pintarMarcas(); pintarStats(precios); pintarLista(); pintarMapa(!mantenerVista); guardarResumen(precios);
+    calcularRutas(precios);
   }
 
   /* Distancias reales por carretera para las gasolineras que se muestran */
   async function calcularRutas(precios) {
     const turno = ++turnoRutas, o = estado.origen;
     const r = estado.resultados;
-    if (!r.length) return;
+    if (!r.length) { estado.rutas = "pendiente"; pintarEstadoRutas(); return; }
     const cercanas = [...r].sort((a, b) => a.distancia - b.distancia).slice(0, 120);
     const baratas = [...r].sort((a, b) => a.precio - b.precio).slice(0, 60);
     const objetivo = [...new Map([...cercanas, ...baratas].map((e) => [e.id, e])).values()];
@@ -351,6 +338,7 @@
       const res = await GR.distanciasCarretera(o, objetivo);
       if (turno !== turnoRutas) return;
       objetivo.forEach((e, i) => { if (res[i]) { e.ruta = res[i]; } });
+      origenRutas = o.lat + "," + o.lon;
       estado.rutas = "ok";
     } catch (err) {
       console.warn("Distancias por carretera no disponibles:", err);
@@ -358,6 +346,7 @@
       estado.rutas = "error";
     }
     ordenar(); pintarStats(precios); pintarLista(); pintarEstadoRutas(); guardarResumen(precios);
+    if (vigia !== null) refrescarRadar();
     if (!modoGoogle) pintarMapa(false);
   }
   function pintarEstadoRutas() {
@@ -371,9 +360,12 @@
   }
 
   const kmDe = (e) => (e.ruta ? e.ruta.km : e.distancia * 1.3); // sin ruta, estimamos que la carretera es un 30% más larga
+  /* Coste real: llenar el depósito del vehículo principal más el combustible de ir y volver */
+  const coste = (e) => { const p = GR.perfil.leer(); return GR.calc.costeReal({ precio: e.precio, litros: p.deposito, kmIda: kmDe(e), consumo: p.consumo }); };
   function ordenar() {
     const r = estado.resultados;
     if (estado.orden === "precio") r.sort((a, b) => a.precio - b.precio || kmDe(a) - kmDe(b));
+    else if (estado.orden === "real") { const m = new Map(r.map((e) => [e, coste(e).total])); r.sort((a, b) => m.get(a) - m.get(b)); }
     else r.sort((a, b) => kmDe(a) - kmDe(b));
   }
 
@@ -386,14 +378,14 @@
       lat: estado.origen.lat, lon: estado.origen.lon, nombre: estado.origen.direccionReal || estado.origen.nombre, radio: estado.radio, fecha: Date.now(),
     });
     const recientes = [...estado.resultados].sort((a, b) => kmDe(a) - kmDe(b)).slice(0, 25)
-      .map(({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios }) => ({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios }));
+      .map(GR.resumenEstacion);
     GR.guardar("recientes", recientes);
   }
 
   /* ---------- Pintado ---------- */
   function pintarStats(precios) {
     const r = estado.resultados;
-    if (!r.length) { ["barata", "media", "cerca", "ahorro"].forEach((k) => { $("#st-" + k).textContent = "--"; }); return; }
+    if (!r.length) { ["barata", "media", "cerca", "ahorro"].forEach((k) => { $("#st-" + k).textContent = "--"; $(`#st-${k}-d`).textContent = ""; }); return; }
     const barata = r.reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
     const cerca = r.reduce((m, e) => (kmDe(e) < kmDe(m) ? e : m));
     $("#st-barata").innerHTML = `${fmtPrecio(barata.precio)} <small>€/L</small>`;
@@ -402,7 +394,10 @@
     $("#st-media-d").textContent = `${r.length} gasolineras en ${estado.radio} km`;
     $("#st-cerca").innerHTML = cerca.ruta ? `${fmtKm(cerca.ruta.km)} <small>${Math.max(1, Math.round(cerca.ruta.min))} min</small>` : fmtKm(cerca.distancia);
     $("#st-cerca-d").textContent = `${cerca.rotulo} · ${fmtPrecio(cerca.precio)} €/L`;
-    $("#st-ahorro").textContent = fmtEuros((precios[precios.length - 1] - precios[0]) * 50);
+    // lo que se ahorra de verdad: la opción de menor coste real frente a llenar al precio medio, sin desviarse
+    const litros = GR.perfil.leer().deposito, mejor = r.reduce((m, e) => (coste(e).total < coste(m).total ? e : m));
+    $("#st-ahorro").textContent = fmtEuros(Math.max(0, estado.media * litros - coste(mejor).total));
+    $("#st-ahorro-d").textContent = `En ${mejor.rotulo}, llenando ${litros} L y contando el viaje`;
   }
 
   function tarjetaHTML(e, i) {
@@ -410,7 +405,8 @@
     const difTxt = Math.abs(dif) < 0.0005 ? "En la media" : `${dif < 0 ? "-" : "+"}${fmtPrecio(Math.abs(dif))} € vs media`;
     const fav = GR.favoritos.es(e.id);
     const nota = GR.opiniones.media(e.id);
-    const etiqueta = i === 0 ? (estado.orden === "precio" ? "La más barata" : "La más cercana") : "";
+    const etiqueta = i === 0 ? { precio: "La más barata", distancia: "La más cercana", real: "La que menos cuesta" }[estado.orden] : "";
+    const ab = GR.calc.abierta(e.horario), k = coste(e);
     return `<article class="tarjeta ${estado.seleccionado === e.id ? "sel" : ""}" data-id="${e.id}" style="--i:${Math.min(i % 40, 10)}">
       ${etiqueta ? `<span class="insignia">${etiqueta}</span>` : ""}
       <div>
@@ -418,17 +414,20 @@
         <div class="dir">${esc(e.direccion)}, ${esc(e.municipio)}</div>
         <div class="meta">
           <span class="${e.ruta ? "dist-ruta" : ""}">${icono(e.ruta ? "ruta" : "pin")}${textoDistancia(e)}</span>
+          ${ab === null ? "" : `<span class="abierta ${ab ? "si" : "no"}">${ab ? "Abierta ahora" : "Cerrada ahora"}</span>`}
+          ${e.tipoVenta === "R" ? '<span class="abierta no">Solo socios o clientes</span>' : ""}
           <span title="${esc(e.horario)}">${icono("reloj")}${esc(e.horario.length > 26 ? e.horario.slice(0, 26) + "..." : e.horario || "Sin horario")}</span>
           ${nota ? `<span>${GR.estrellasHTML(nota)} ${nota.toFixed(1).replace(".", ",")}</span>` : ""}
         </div>
       </div>
       <div class="precio-caja">
         <div class="precio ${nivel(e.precio)}">${fmtPrecio(e.precio)}<small> €/L</small></div>
+        <div class="coste-real" title="Llenar el depósito de tu vehículo más el combustible de ir y volver">${fmtEuros(k.total)} con el viaje</div>
         <div class="dif ${dif < -0.0005 ? "neg" : dif > 0.0005 ? "pos" : ""}">${difTxt}</div>
       </div>
       <div class="acciones">
         <a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, estado.origen)}" target="_blank" rel="noopener" data-stop>${icono("ruta")}Cómo llegar</a>
-        <a class="btn btn-fantasma btn-peq" href="opiniones.html?estacion=${encodeURIComponent(e.id)}" data-stop>${icono("chat")}Opiniones</a>
+        <a class="btn btn-fantasma btn-peq" href="opiniones.html?estacion=${encodeURIComponent(e.id)}" aria-label="Opiniones de ${esc(e.rotulo)}" data-stop>${icono("chat")}Opiniones</a>
         <button type="button" class="btn btn-fantasma btn-peq btn-comp ${GR.comparar.tiene(e.id) ? "on" : ""}" data-comp="${e.id}" data-stop>${icono("comparar")}${GR.comparar.tiene(e.id) ? "En comparador" : "Comparar"}</button>
         <button type="button" class="btn btn-fantasma btn-peq btn-fav ${fav ? "on" : ""}" data-fav="${e.id}" data-stop>${icono("estrella")}${fav ? "Guardada" : "Favorita"}</button>
       </div>
@@ -436,13 +435,18 @@
   }
 
   function pintarLista() {
-    const r = estado.resultados, l = $("#lista");
-    $("#cuenta").textContent = `${r.length} resultados · ${GR.combustible(estado.combustible).nombre}`;
+    const r = visibles(), l = $("#lista"), todos = estado.resultados.length;
+    $("#cuenta").textContent = `${r.length}${r.length !== todos ? ` de ${todos}` : ""} ${todos === 1 ? "gasolinera" : "gasolineras"} · ${GR.combustible(estado.combustible).nombre}`;
+    if (!r.length && todos) {
+      l.innerHTML = `<div class="vacio"><div class="icono-grande">${icono("buscar")}</div><h3>Ninguna coincide con los filtros</h3><p>Hay ${todos} gasolineras en la zona, pero ninguna cumple la marca o el horario elegidos.</p><p style="margin-top:14px"><button class="btn btn-primario btn-peq" id="quitar-filtros" type="button">Quitar filtros</button></p></div>`;
+      $("#quitar-filtros").onclick = () => { estado.marca = ""; estado.soloAbiertas = false; $("#f-abiertas").checked = false; $("#f-marca").value = ""; pintarLista(); pintarMapa(false); };
+      return;
+    }
     if (!r.length) {
       l.innerHTML = `<div class="vacio"><div class="icono-grande">${icono("buscar")}</div><h3>No hay gasolineras en ${estado.radio} km</h3>
         <p>Prueba a ampliar el radio de búsqueda o a cambiar de combustible.</p>
-        <p style="margin-top:14px"><button class="btn btn-primario btn-peq" id="ampliar">Ampliar a ${Math.min(50, estado.radio * 2)} km</button></p></div>`;
-      $("#ampliar").onclick = () => { estado.radio = Math.min(50, estado.radio * 2); radioIn.value = estado.radio; $("#radio-val").textContent = estado.radio + " km"; calcular(); };
+        ${estado.radio < 50 ? `<p style="margin-top:14px"><button class="btn btn-primario btn-peq" id="ampliar" type="button">Ampliar a ${Math.min(50, estado.radio * 2)} km</button></p>` : ""}</div>`;
+      if ($("#ampliar")) $("#ampliar").onclick = () => { estado.radio = Math.min(50, estado.radio * 2); radioIn.value = estado.radio; $("#radio-val").textContent = estado.radio + " km"; GR.guardar("radio", estado.radio); calcular(); };
       return;
     }
     let h = r.slice(0, estado.mostrar).map(tarjetaHTML).join("");
@@ -487,7 +491,7 @@
     if (m && desdeLista && mapa) { mapa.flyTo(m.getLatLng(), Math.max(mapa.getZoom(), 15), { duration: 0.6 }); setTimeout(() => m.openPopup(), 650); }
     if (!desdeLista) {
       let t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`);
-      if (!t) { const idx = estado.resultados.findIndex((e) => e.id === id); if (idx >= 0) { estado.mostrar = idx + 10; pintarLista(); t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`); } }
+      if (!t) { const idx = visibles().findIndex((e) => e.id === id); if (idx >= 0) { estado.mostrar = idx + 10; pintarLista(); t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`); } }
       if (t) t.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }
@@ -495,14 +499,14 @@
   /* ---------- Ubicación y dirección ---------- */
   let turnoUbicacion = 0;
   function avisarImprecisa(p) {
-    if (p.porIP) GR.toast("Ubicación aproximada", "Tu navegador no nos ha dado la ubicación exacta, así que te situamos por tu conexión a internet. Escribe tu dirección o arrastra el punto azul del mapa para afinar.", "alerta", 9000);
+    if (p.bloqueada) GR.toast("Ubicación bloqueada en el navegador", "Te situamos de forma aproximada por tu conexión a internet. Para usar la exacta, pulsa el icono que hay a la izquierda de la dirección de la página, permite la ubicación y recarga.", "alerta", 12000);
+    else if (p.porIP) GR.toast("Ubicación aproximada", "Tu navegador no nos ha dado la ubicación exacta, así que te situamos por tu conexión a internet. Escribe tu dirección o arrastra el punto azul del mapa para afinar.", "alerta", 9000);
     else if (p.precision > 1500) GR.toast("Ubicación aproximada", `Tu navegador solo sabe dónde estás con un margen de ${fmtKm(p.precision / 1000)}. Para distancias exactas escribe tu dirección o arrastra el punto azul del mapa.`, "alerta", 9000);
   }
   async function usarUbicacion(forzar = false) {
     const b = $("#btn-ubicacion"), turno = ++turnoUbicacion;
     const listo = () => { if (turno === turnoUbicacion) { b.disabled = false; b.lastChild.textContent = " Mi ubicación"; } };
     b.disabled = true; b.lastChild.textContent = " Localizando...";
-    datos().catch(() => {});
     // Si el navegador tarda, se empieza con la posición aproximada y, cuando llega la buena, se actualiza sola
     const alMejorar = (mejor) => {
       const o = estado.origen;
@@ -525,7 +529,54 @@
     if (!p.provisional) avisarImprecisa(p);
     await buscarDesde({ ...p, nombre: "Tu ubicación" });
   }
-  $("#btn-ubicacion").addEventListener("click", () => usarUbicacion(true));
+  $("#btn-ubicacion").addEventListener("click", () => { pararRadar(); usarUbicacion(true); });
+
+  /* ---------- Radar: sigue tu posición y recalcula al moverte ----------
+     Se recalcula cuando te has movido más de 400 m y han pasado al menos 15 segundos. */
+  let vigia = null, ultimoRadar = null, esperaRadar = null, bloqueoPantalla = null;
+  const btnRadar = $("#btn-radar");
+  function pintarRadar(txt) {
+    const on = vigia !== null;
+    btnRadar.setAttribute("aria-pressed", on); btnRadar.classList.toggle("activo", on);
+    $("#radar-txt").textContent = on ? "Parar radar" : "Activar radar";
+    const c = $("#radar-info"); c.classList.toggle("oculto", !on); if (on) c.innerHTML = txt || '<span class="spinner peq"></span> Esperando tu posición...';
+  }
+  function pararRadar(aviso) {
+    if (vigia === null) return;
+    navigator.geolocation.clearWatch(vigia); clearTimeout(esperaRadar); vigia = null; ultimoRadar = null;
+    try { bloqueoPantalla?.release(); } catch {} bloqueoPantalla = null;
+    pintarRadar();
+    if (aviso) GR.toast("Radar parado", aviso, "alerta", 9000);
+  }
+  async function pasoRadar(p) {
+    if (p.coords.accuracy > 1000) return; // posición demasiado imprecisa para seguirte
+    const o = { lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy, nombre: "Tu ubicación" };
+    clearTimeout(esperaRadar);
+    if (ultimoRadar) {
+      if (GR.distanciaKm(o.lat, o.lon, ultimoRadar.lat, ultimoRadar.lon) < 0.4) return;
+      const falta = 15000 - (Date.now() - ultimoRadar.t); // como mucho una búsqueda cada 15 s, sin perder la última posición
+      if (falta > 0) { esperaRadar = setTimeout(() => pasoRadar(p), falta); return; }
+    }
+    ultimoRadar = { ...o, t: Date.now() };
+    await buscarDesde(o, true);
+    if (vigia === null) return;
+    if (mapa) mapa.setView([o.lat, o.lon], Math.max(mapa.getZoom(), 13));
+    refrescarRadar();
+  }
+  function refrescarRadar() {
+    const o = estado.origen;
+    const l = visibles(), mejor = l.length ? l.reduce((m, e) => (coste(e).total < coste(m).total ? e : m)) : null;
+    pintarRadar(mejor ? `${icono("mira")}<span>La que menos te cuesta ahora: <b>${esc(mejor.rotulo)}</b>, ${fmtPrecio(mejor.precio)} €/L a ${fmtKm(mejor.ruta ? mejor.ruta.km : mejor.distancia)}. <a href="${GR.urlMaps(mejor, o)}" target="_blank" rel="noopener">Cómo llegar</a></span>` : "No hay gasolineras en el radio elegido.");
+  }
+  btnRadar.addEventListener("click", async () => {
+    if (vigia !== null) return pararRadar();
+    if (!navigator.geolocation) return GR.toast("Radar no disponible", "Tu navegador no permite obtener la ubicación.", "error");
+    turnoUbicacion++;
+    vigia = navigator.geolocation.watchPosition(pasoRadar, (e) => { if (e.code === 1) pararRadar("El navegador tiene bloqueada la ubicación para esta web. Permítela y vuelve a activar el radar."); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    pintarRadar();
+    try { bloqueoPantalla = await navigator.wakeLock?.request("screen"); } catch {}
+  });
+  window.addEventListener("pagehide", () => pararRadar());
 
   let temporizador = null, sugeridas = [];
   const sug = $("#sugerencias");
@@ -535,7 +586,9 @@
     if (q.length < 3) { sug.classList.add("oculto"); return; }
     temporizador = setTimeout(async () => {
       try {
-        sugeridas = await GR.geocodificar(q);
+        const l = await GR.sugerirDirecciones(q);
+        if ($("#direccion").value.trim() !== q) return; // se ha seguido escribiendo
+        sugeridas = l;
         if (!sugeridas.length) { sug.classList.add("oculto"); return; }
         sug.innerHTML = sugeridas.map((s, i) => `<button type="button" data-i="${i}">${esc(s.nombre)}</button>`).join("");
         sug.classList.remove("oculto");
@@ -545,18 +598,27 @@
   sug.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     const s = sugeridas[+b.dataset.i];
+    pararRadar(); turnoUbicacion++;
     $("#direccion").value = s.nombre.split(",").slice(0, 3).join(",");
     sug.classList.add("oculto");
     buscarDesde({ ...s, exacto: true });
   });
   document.addEventListener("click", (ev) => { if (!ev.target.closest(".campo-dir")) sug.classList.add("oculto"); });
+  // teclado: flechas para recorrer las sugerencias y Escape para cerrarlas
+  $(".campo-dir").addEventListener("keydown", (ev) => {
+    if (sug.classList.contains("oculto")) return;
+    const ops = [...sug.querySelectorAll("button")], i = ops.indexOf(document.activeElement);
+    if (ev.key === "ArrowDown") { ev.preventDefault(); (ops[i + 1] || ops[0]).focus(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); (i > 0 ? ops[i - 1] : $("#direccion")).focus(); }
+    else if (ev.key === "Escape") { sug.classList.add("oculto"); $("#direccion").focus(); }
+  });
 
   $("#form-buscar").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     sug.classList.add("oculto");
     const q = $("#direccion").value.trim();
     if (!q) { if (estado.origen) calcular(); else usarUbicacion(); return; }
-    datos().catch(() => {});
+    pararRadar(); turnoUbicacion++;
     try {
       const r = await GR.geocodificar(q);
       if (!r.length) { GR.toast("Dirección no encontrada", "Prueba con otra dirección, ciudad o código postal.", "error"); return; }
@@ -573,21 +635,20 @@
       if (u) { $("#direccion").value = (u.direccionReal || u.nombre || "").split(",").slice(0, 3).join(","); buscarDesde(u); }
       return;
     }
-    const m = $("#modal-ubicacion");
-    m.classList.remove("oculto");
-    $("#modal-si").onclick = () => { m.classList.add("oculto"); usarUbicacion(); };
-    $("#modal-no").onclick = () => { m.classList.add("oculto"); GR.guardar("prefUbicacion", "no"); $("#direccion").focus(); datos().catch(() => {}); };
+    GR.abrirModal($("#modal-ubicacion"), $("#modal-si"));
+    $("#modal-si").onclick = () => { GR.cerrarModal(); GR.guardar("prefUbicacion", "si"); usarUbicacion(); };
+    $("#modal-no").onclick = () => { GR.cerrarModal(); GR.guardar("prefUbicacion", "no"); $("#direccion").focus(); };
   }
 
   /* ---------- Inicio ---------- */
-  pintarChips();
+  pintarChips(); pintarOrden();
   iniciarMapa();
-  const esPaginaMapa = document.body.dataset.pagina === "mapa";
-  if (esPaginaMapa && esMovil()) ponerVista("mapa");
   const params = new URLSearchParams(location.search);
-  if (params.get("ubicacion") === "1") usarUbicacion();
+  if (params.get("vista") === "mapa" && esMovil()) ponerVista("mapa");
+  if (params.get("ubicacion") === "1") usarUbicacion(true);
   else if (params.get("q")) {
     $("#direccion").value = params.get("q");
     $("#form-buscar").requestSubmit();
   } else preguntarUbicacion();
+  if (params.has("q") || params.has("ubicacion")) history.replaceState(null, "", location.pathname); // la dirección buscada no se queda en el historial
 })();
