@@ -12,7 +12,8 @@ insert into public.combustibles (id, nombre, campo_ministerio, orden) values
   ('gnc',            'Gas natural comprimido', 'Precio Gas Natural Comprimido',      6),
   ('gnl',            'Gas natural licuado',    'Precio Gas Natural Licuado',         7),
   ('hidrogeno',      'Hidrógeno',              'Precio Hidrogeno',                   8),
-  ('adblue',         'AdBlue',                 'Precio Adblue',                      9)
+  ('adblue',         'AdBlue',                 'Precio Adblue',                      9),
+  ('diesel_renovable', 'Diésel renovable',      'Precio Diésel Renovable',           10)
 on conflict (id) do nothing;
 
 insert into public.servicios (id, nombre) values

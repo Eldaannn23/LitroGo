@@ -1,0 +1,90 @@
+// Imita la API de Supabase (PostgREST y Auth) sobre la base de pruebas, aplicando
+// las MISMAS políticas RLS: cada petición se ejecuta con el rol de quien la hace.
+import { createServer } from "node:http";
+
+const CLAVE_SERVIDOR = "clave-servidor-de-prueba";
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const q = (n) => { if (!/^[a-z_0-9]+$/.test(n)) throw new Error("nombre no válido: " + n); return `"${n}"`; };
+
+export async function crearServidor(base) {
+  const claves = new Map(); // correo → { id, contrasena }
+  const peticiones = [];
+  const estado = { caido: false };
+  const sesion = (id, email) => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const user = { id, email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+    return { access_token: `${b64({ alg: "none" })}.${b64({ sub: id, email, exp, role: "authenticated" })}.x`, token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: "r-" + id, user };
+  };
+  const quien = (req) => {
+    const t = (req.headers.authorization || "").replace(/^Bearer /, "") || req.headers.apikey || "";
+    if (t === CLAVE_SERVIDOR) return { rol: "service_role" };
+    try { const c = JSON.parse(Buffer.from(t.split(".")[1], "base64url")); return { rol: "authenticated", uid: c.sub, email: c.email }; } catch { return { rol: "anon" }; }
+  };
+  const servidor = createServer(async (req, res) => {
+    const cab = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*, authorization, apikey, content-type, prefer, x-client-info, accept-profile, content-profile, x-supabase-api-version, x-retry-count", "Access-Control-Allow-Methods": "*", "Content-Type": "application/json" };
+    const fin = (st, c) => { res.writeHead(st, cab); res.end(c === undefined ? "" : JSON.stringify(c)); };
+    if (req.method === "OPTIONS") return fin(200);
+    if (estado.caido) return req.socket.destroy();
+    let txt = ""; for await (const t of req) txt += t;
+    const cuerpo = txt ? JSON.parse(txt) : null;
+    const u = new URL(req.url, "http://x"), yo = quien(req);
+    peticiones.push(`${req.method} ${u.pathname}`);
+    try {
+      if (u.pathname.startsWith("/auth/v1/")) {
+        const r = u.pathname.slice(9);
+        if (r === "signup") {
+          if (claves.has(cuerpo.email)) return fin(422, { code: 422, error_code: "user_already_exists", msg: "User already registered" });
+          const { rows } = await base.admin("insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id", [cuerpo.email, cuerpo.data || {}]);
+          claves.set(cuerpo.email, { id: rows[0].id, contrasena: cuerpo.password });
+          return fin(200, sesion(rows[0].id, cuerpo.email));
+        }
+        if (r === "token") {
+          const c = claves.get(cuerpo.email);
+          if (!c || c.contrasena !== cuerpo.password) return fin(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+          return fin(200, sesion(c.id, cuerpo.email));
+        }
+        if (r === "user" && yo.uid) return fin(200, sesion(yo.uid, yo.email).user);
+        if (r === "logout") return fin(204);
+        return fin(200, {});
+      }
+      const ruta = u.pathname.replace("/rest/v1/", "");
+      const ejecutar = (sql, p) => base.como(yo.rol, yo.uid, sql, p);
+      if (ruta.startsWith("rpc/")) {
+        const args = Object.entries(cuerpo || {}), f = q(ruta.slice(4));
+        const p = args.map(([, v]) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v));
+        const { rows } = await ejecutar(`select * from public.${f}(${args.map(([k], i) => `${q(k)} => $${i + 1}`).join(", ")})`, p);
+        const k = rows[0] && Object.keys(rows[0]);
+        return fin(200, k?.length === 1 && k[0] === ruta.slice(4) ? rows[0][k[0]] : rows);
+      }
+      const tabla = "public." + q(ruta), p = [], cond = [];
+      const val = (v) => { p.push(v); return "$" + p.length; };
+      let orden = "", limite = "";
+      for (const [k, v] of u.searchParams) {
+        if (["select", "columns", "on_conflict"].includes(k)) continue;
+        if (k === "order") { const [c, d] = v.split("."); orden = ` order by ${q(c)} ${d === "desc" ? "desc" : "asc"}`; continue; }
+        if (k === "limit") { limite = " limit " + Number(v); continue; }
+        const [, op, x] = /^(eq|neq|in|gt|gte)\.(.*)$/s.exec(v);
+        if (op === "in") { const l = x.slice(1, -1).split(",").filter(Boolean).map((s) => s.replace(/^"|"$/g, "")); cond.push(`${q(k)}::text = any(${val(l)}::text[])`); }
+        else cond.push(`${q(k)}::text ${{ eq: "=", neq: "<>", gt: ">", gte: ">=" }[op]} ${val(x)}`);
+      }
+      const donde = cond.length ? " where " + cond.join(" and ") : "";
+      const cols = (u.searchParams.get("select") || "*").split(",").map((c) => (c.trim() === "*" ? "*" : q(c.trim()))).join(", ");
+      const uno = /pgrst\.object/.test(req.headers.accept || ""), devolver = /return=representation/.test(req.headers.prefer || "");
+      let r;
+      const dato = (v) => val(v !== null && typeof v === "object" ? JSON.stringify(v) : v);
+      if (req.method === "GET") r = await ejecutar(`select ${cols} from ${tabla}${donde}${orden}${limite}`, p);
+      else if (req.method === "POST") {
+        const filas = Array.isArray(cuerpo) ? cuerpo : [cuerpo], k = Object.keys(filas[0]);
+        r = await ejecutar(`insert into ${tabla} (${k.map(q).join(", ")}) values ${filas.map((f) => `(${k.map((c) => dato(f[c])).join(", ")})`).join(", ")}${devolver ? " returning " + cols : ""}`, p);
+      } else if (req.method === "PATCH") {
+        const pos = Object.entries(cuerpo).map(([k, v]) => `${q(k)} = ${dato(v)}`);
+        r = await ejecutar(`update ${tabla} set ${pos.join(", ")}${donde}${devolver ? " returning " + cols : ""}`, p);
+      } else if (req.method === "DELETE") r = await ejecutar(`delete from ${tabla}${donde}`, p);
+      if (req.method !== "GET" && !devolver) return fin(req.method === "POST" ? 201 : 204);
+      if (uno && r.rows.length !== 1) return fin(406, { code: "PGRST116", message: "0 rows" });
+      return fin(200, uno ? r.rows[0] : r.rows);
+    } catch (e) { return fin(e.code === "42501" ? 403 : 400, { code: e.code, message: e.message }); }
+  });
+  await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
+  return { url: `http://127.0.0.1:${servidor.address().port}`, claveServidor: CLAVE_SERVIDOR, peticiones, estado, cerrar: () => { servidor.closeAllConnections(); servidor.close(); } };
+}
