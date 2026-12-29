@@ -27,6 +27,7 @@ test("están aplicadas todas las migraciones, en su última versión", { skip },
   const f = await admin.rpc("iniciar_importacion", { p_fecha: "2020-01-01T00:00:00Z", p_lotes: 1, p_estaciones: 1, p_precios: 1 }); assert.match(f.error?.message || "", /FECHA_NO_VALIDA/, "falta 20261231000001_revision_independiente.sql");
   const l = await admin.rpc("cargar_lote", { p_importacion: randomUUID(), p_lote: 1, p_datos: [{ id: "1" }] }); assert.match(l.error?.message || "", /IMPORTACION_DESCONOCIDA/);
   const a = await admin.rpc("importar_precios", { p_datos: [], p_fecha: "2020-01-01T00:00:00Z" }); assert.ok(a.error, "sigue la función antigua, que publicaba lote a lote");
+  const t = await admin.rpc("tomar_turno", { p_nombre: "prueba-" + randomUUID().slice(0, 8), p_segundos: 1 }); assert.equal(t.error, null, "falta 20270101000001_auditoria_final.sql"); assert.ok(t.data); await bien(admin.from("vehiculos").select("actualizado_en").limit(1));
   assert.equal((await bien(anon.from("combustibles").select("id"))).length, 10, "falta semillas.sql"); await bien(admin.from("suscripciones_push").select("id").limit(1)); await bien(admin.from("alertas").select("id").limit(1));
 });
 test("quitar un vehículo conserva sus repostajes", { skip }, async () => {
@@ -40,8 +41,8 @@ test("los precios publicados son todos de la misma importación y recientes", { 
   assert.ok(Date.now() - Date.parse(p[0].fecha_ministerio) < 24 * 3600000, "precios de " + p[0].fecha_ministerio);
 });
 test("un visitante no lee datos privados ni usa funciones del servidor; un usuario tampoco", { skip }, async () => {
-  for (const x of ["perfiles", "vehiculos", "favoritos", "repostajes", "alertas", "opiniones", "suscripciones_push", "importaciones", "importaciones_en_curso", "importaciones_lotes", "registro_opiniones"]) await denegado(anon.from(x).select("*").limit(1), x);
-  for (const c of [anon, ana]) for (const [f, a] of [["iniciar_importacion", { p_fecha: new Date().toISOString(), p_lotes: 1, p_estaciones: 1, p_precios: 1 }], ["publicar_importacion", { p_importacion: randomUUID() }], ["alertas_a_notificar", {}], ["rearmar_alertas", {}]]) await denegado(c.rpc(f, a), f);
+  for (const x of ["perfiles", "vehiculos", "favoritos", "repostajes", "alertas", "opiniones", "suscripciones_push", "importaciones", "importaciones_en_curso", "importaciones_lotes", "registro_opiniones", "turnos"]) await denegado(anon.from(x).select("*").limit(1), x);
+  for (const c of [anon, ana]) for (const [f, a] of [["iniciar_importacion", { p_fecha: new Date().toISOString(), p_lotes: 1, p_estaciones: 1, p_precios: 1 }], ["publicar_importacion", { p_importacion: randomUUID() }], ["alertas_a_notificar", {}], ["rearmar_alertas", {}], ["tomar_turno", { p_nombre: "avisos", p_segundos: 60 }], ["soltar_turno", { p_nombre: "avisos", p_dueno: randomUUID() }]]) await denegado(c.rpc(f, a), f);
   await denegado(ana.from("perfiles").update({ tipo_cuenta: "premium" }).eq("id", ana.id), "hacerse premium");
   await denegado(ana.from("precios_actuales").update({ precio: 0.5 }).eq("combustible_id", "g95"), "cambiar precios");
 });

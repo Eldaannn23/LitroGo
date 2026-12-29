@@ -110,7 +110,7 @@ test("horario con la hora de la gasolinera: Canarias va una hora por detrás", (
 });
 test("la función del servidor entiende las fechas igual que la web", async () => {
   const { readFileSync } = await import("node:fs"), ts = readFileSync(new URL("../supabase/functions/importar-precios/index.ts", import.meta.url), "utf8");
-  const js = ts.slice(ts.indexOf("const enMadrid"), ts.indexOf("function convertir")).replace(/: (number|string)( \| null)?(?=[,)\s{])/g, "");
+  const js = ts.slice(ts.indexOf("const enMadrid"), ts.indexOf("function convertir")).replace(/: (number|string|unknown)( \| null)?(?=[,)\s{])/g, "");
   const f = new Function(js.replace(/\/\/.*$/gm, "") + "; return fechaMinisterio;")();
   for (const x of ["29/12/2026 9:12:44", "01/07/2026 09:05:00", "31/02/2026 10:00:00", "29/03/2026 01:30:00", "29/03/2026 03:30:00", "29/03/2026 01:59:59", "29/03/2026 02:00:00", "29/03/2026 02:30:00", "29/03/2026 02:59:59", "29/03/2026 03:00:00", "30/03/2025 02:30:00", "28/03/2027 02:30:00", "28/03/2026 02:30:00", "25/10/2026 01:30:00", "25/10/2026 02:00:00", "25/10/2026 02:30:00", "25/10/2026 02:59:59", "25/10/2026 03:00:00", "25/10/2026 03:30:00", "26/10/2025 02:30:00", "24/10/2026 24:00:00", "", "ayer"]) {
     const w = C.instanteMinisterio(x); assert.equal(f(x), w === null ? null : new Date(w).toISOString(), x);

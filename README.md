@@ -55,7 +55,7 @@ Para publicarla gratis: sube la carpeta a GitHub Pages, Netlify o Cloudflare Pag
 
 - La copia local vale 30 minutos. Si el Ministerio no responde se usa la última copia de hasta 72 horas, **con un aviso que dice de cuándo es**. Pasado ese tiempo no se enseña nada.
 - Si el Ministerio tarda más de 8 segundos y hay copia, se enseña la copia con su aviso y se cambia al llegar lo nuevo.
-- Las respuestas incompletas, con muy pocas estaciones, sin fecha o con una fecha imposible o futura se rechazan.
+- Las respuestas incompletas, con muy pocas estaciones, sin fecha o con una fecha imposible, sin hora completa, fuera de 2000–2099 o futura se rechazan. Un precio mal escrito se descarta entero, no se aprovecha a medias.
 - Si falla una provincia vecina, el buscador enseña las demás y avisa de que puede faltar alguna gasolinera.
 - Las tendencias solo se calculan con 7 días o más de precios oficiales, indican el periodo usado y no se presentan como una previsión segura.
 
@@ -117,6 +117,8 @@ npm test
 | `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
 | `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
 | `revision` | Fallos encontrados al revisar juntos los PR 1 y 2 |
+| `cola` | La fila de sincronización: peticiones de más de 30 s, dos pestañas, cambios de cuenta, cortes, reintentos y respuestas que llegan tarde |
+| `auditoria` | Fallos de la auditoría final: fechas y precios iguales en la web y el servidor, topes, historial y programación |
 | `guion-supabase` | Que el guion para un Supabase real funciona, contra el simulador |
 
 Para repetir las de la web en otra fecha, por ejemplo la noche del cambio de hora: `RELOJ=2026-10-25T00:30:00Z npm run test:web`.
@@ -126,6 +128,7 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 | Orden | Qué comprueba |
 | --- | --- |
 | `npm run test:api` | Ministerio, Photon y OSRM reales |
+| `npm run test:importacion` | La lista real del Ministerio importada con la función real, tres veces a la vez y con fallos a medias |
 | `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal |
 | `npm run test:publicada` | La web publicada en GitHub Pages |
 | `npm run test:postgres` | Migraciones, permisos y varias importaciones a la vez, en un PostgreSQL desechable: `PG_PRUEBAS=postgres://… npm run test:postgres` |

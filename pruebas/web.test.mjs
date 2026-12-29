@@ -28,7 +28,10 @@ for (const [nombre, vista] of [["móvil 360", { width: 360, height: 740 }], ["ta
       assert.deepEqual(e, [], n); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, true, n + " se desborda");
       assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), vista.width === 820 ? "oscuro" : "claro");
       const sinNombre = await p.evaluate(() => [...document.querySelectorAll("button, a[href], input, select, textarea")].filter((x) => x.offsetParent && !(x.textContent?.trim() || x.getAttribute("aria-label") || x.title || x.labels?.length || x.querySelector?.("img[alt]:not([alt=''])"))).map((x) => x.outerHTML.slice(0, 120)));
-      assert.deepEqual(sinNombre, [], n + ": controles sin nombre accesible"); await p.close();
+      assert.deepEqual(sinNombre, [], n + ": controles sin nombre accesible");
+      const [saltos, sinFoco] = await p.evaluate(() => { const v = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].filter((x) => x.offsetParent), niv = (x) => +x.tagName[1];
+        return [v.filter((x, i) => niv(x) > (i ? niv(v[i - 1]) : 0) + 1).map((x) => x.outerHTML.slice(0, 100)), [...document.querySelectorAll(".tabla-scroll, .tabla-datos")].filter((x) => x.scrollWidth > x.clientWidth && x.tabIndex < 0).map((x) => x.className)]; });
+      assert.deepEqual(saltos, [], n + ": títulos que se saltan un nivel"); assert.deepEqual(sinFoco, [], n + ": tablas que no se pueden mover con el teclado"); await p.close();
     })); await ctx.close();
   });
 
@@ -184,5 +187,16 @@ test("después de publicar una versión nueva, la siguiente visita ya la usa ent
   const cambios = {}, sv = await servir(cambios), ctx = await contexto(nav, {}, { serviceWorkers: "allow" }); await guardado(ctx, CON_ZONA); const p = await ctx.newPage();
   await p.goto(sv.url + "privacidad.html"); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => navigator.serviceWorker.controller);
   cambios["js/config.js"] = "window.VERSION_NUEVA = 1; window.LITROGO_CONFIG = {};"; await p.reload(); assert.equal(await p.evaluate(() => window.VERSION_NUEVA), 1); await ctx.close(); sv.cerrar();
+});
+test("sin conexión: se abre también una página que nunca se había visitado", async () => {
+  const { ctx, p } = await abrir("index.html", { serviceWorkers: "allow" }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async (n) => { for (const k of await caches.keys()) if ((await (await caches.open(k)).keys()).length >= n) return true; }, 20); await ctx.setOffline(true);
+  for (const [n, t] of [["favoritos", /Favoritos/], ["cuenta", /Mi cuenta/], ["alertas", /Alertas/], ["privacidad", /privacidad/]]) { await p.goto(s.url + n + ".html"); assert.match(await p.title(), t, n); } await ctx.close();
+});
+test("un doble clic no crea dos alertas iguales, y otra distinta sí se puede", async () => {
+  const { p, fin } = await abrir("alertas.html"), n = () => p.evaluate(() => GR.alertas.todas().length); await espera(p, "#a-ayuda", "1,440"); await p.fill("#a-obj", "1.2"); await p.dblclick("#a-crear"); await espera(p, ".toast", "Ya tienes esa alerta"); assert.equal(await n(), 1);
+  await p.fill("#a-obj", "1.3"); await p.click("#a-crear"); assert.equal(await n(), 2); await fin();
+});
+test("el campo de dirección marca el foco", async () => {
+  const { p, fin } = await abrir("buscador.html"); await p.focus("#direccion"); assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector(".campo-dir")).boxShadow), "none"); await fin();
 });
 });

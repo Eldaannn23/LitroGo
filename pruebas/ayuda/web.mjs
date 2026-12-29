@@ -33,7 +33,7 @@ export const LISTA = () => [eess(1, "REPSOL", 1, 1.55), eess(2, "CEPSA", 2, 1.52
 export async function contexto(navegador, red = {}, opciones = {}) {
   Object.assign(red, { lista: LISTA(), fecha: ahora() - 1000, ministerio: true, fuera: [], rutas: true, peticiones: [], ...red });
   const ctx = navegador.newContext ? await navegador.newContext({ locale: "es-ES", timezoneId: "Europe/Madrid", viewport: { width: 1280, height: 850 }, serviceWorkers: "block", ...opciones }) : navegador; // también vale un contexto ya abierto
-  ctx.setDefaultTimeout(8000);
+  ctx.setDefaultTimeout(8000); ctx.setDefaultNavigationTimeout(30000); // con muchas pruebas a la vez, abrir una página puede tardar
   if (salto) await ctx.clock.install({ time: ahora() });
   const json = (r, c, status = 200) => r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(c) });
   await ctx.route(/^https:\/\//, async (r) => {

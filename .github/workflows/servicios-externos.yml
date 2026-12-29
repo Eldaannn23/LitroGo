@@ -30,6 +30,7 @@ jobs:
       matrix:
         include:
           - { nombre: "Ministerio, Photon y OSRM", orden: "npm run test:api" }
+          - { nombre: "Importación con la lista real", orden: "npm run test:importacion" }
           - { nombre: "Web publicada", orden: "npm run test:publicada" }
           - { nombre: "Fallos conocidos en librerías", orden: "npm audit" }
     steps:

@@ -13,6 +13,7 @@ export const MIGRACIONES = {
   refuerzo: "migraciones/20261229000001_refuerzo_seguridad.sql",
   atomica: "migraciones/20261230000001_importacion_atomica.sql",
   revision: "migraciones/20261231000001_revision_independiente.sql",
+  auditoria: "migraciones/20270101000001_auditoria_final.sql",
 };
 
 export const REAL = process.env.PG_PRUEBAS || "";
@@ -42,7 +43,7 @@ async function nuevaBaseReal() {
   return new Postgres(u.href).abrir();
 }
 
-export async function crearBase({ refuerzo = true, atomica = true, revision = true } = {}) {
+export async function crearBase({ refuerzo = true, atomica = true, revision = true, auditoria = true } = {}) {
   const pg = REAL ? await nuevaBaseReal() : new PGlite();
   await pg.exec(`
     do $$ begin create role anon nologin; exception when duplicate_object or unique_violation then null; end $$;
@@ -62,6 +63,7 @@ export async function crearBase({ refuerzo = true, atomica = true, revision = tr
   if (refuerzo) await pg.exec(leerSQL(MIGRACIONES.refuerzo));
   if (refuerzo && atomica) await pg.exec(leerSQL(MIGRACIONES.atomica));
   if (refuerzo && atomica && revision) await pg.exec(leerSQL(MIGRACIONES.revision));
+  if (refuerzo && atomica && revision && auditoria) await pg.exec(leerSQL(MIGRACIONES.auditoria));
   return new Base(pg);
 }
 

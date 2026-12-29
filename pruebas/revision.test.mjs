@@ -52,7 +52,8 @@ describe("revisión", { concurrency: 3 }, () => {
     const pet = sb.peticiones.length;
     await p.evaluate((r) => { for (let i = 0; i < 4; i++) GR.repostajes.anadir({ ...r, vehiculoId: null, fecha: Date.now() - i * 3600000 }); GR.vehiculos.anadir({ marca: "Seat", modelo: "León", combustible: "g95", consumo: 5, deposito: 45 }); }, repostaje);
     await sinc(p); await p.waitForFunction(() => GR.repostajes.todos().every((r) => r.subido)); assert.deepEqual(await p.evaluate(() => avisos), []);
-    assert.equal(sb.peticiones.slice(pet).filter((x) => x === "POST /rest/v1/repostajes").length, 4); assert.equal((await filas("select 1 from repostajes where usuario_id = $1", [u.id])).length, 4); await cerrar(p);
+    const altas = sb.autores.filter((_, i) => i >= pet && sb.peticiones[i] === "POST /rest/v1/repostajes");
+    assert.equal(altas.filter((x) => x === u.id).length, 4); assert.equal((await filas("select 1 from repostajes where usuario_id = $1", [u.id])).length, 4); await cerrar(p);
   });
   it("borrar un repostaje mientras se está subiendo no lo resucita", async () => {
     const u = await crear(), p = await abrir("cuenta.html"); await entrar(p, u);
@@ -61,7 +62,8 @@ describe("revisión", { concurrency: 3 }, () => {
   });
   it("salir no deja en el dispositivo ninguna gasolinera ni marca de la cuenta", async () => {
     const u = await crear(), p = await abrir("cuenta.html"); await entrar(p, u); await p.evaluate(() => { for (const k of ["comparar", "histSel", "nubeVehiculos"]) GR.guardar(k, k === "comparar" ? [{ id: "1" }] : "1"); });
-    await p.click("#nube-salir"); await p.waitForFunction(() => !localStorage.getItem("litrogo-sesion")); await p.waitForTimeout(1000); assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((k) => /comparar|histSel|nube/.test(k))), []); await cerrar(p);
+    await Promise.all([p.waitForNavigation(), p.click("#nube-salir")]); // la página se recarga al salir
+    assert.equal(await p.evaluate(() => localStorage.getItem("litrogo-sesion")), null); await p.waitForTimeout(1000); assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((k) => /comparar|histSel|nube/.test(k))), []); await cerrar(p);
   });
   it("«Borrar mis datos» cierra la sesión de verdad aunque quede algo sin subir", async () => {
     const u = await crear(), p = await abrir("cuenta.html"); await entrar(p, u);
