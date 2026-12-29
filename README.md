@@ -95,7 +95,7 @@ Esto solo puede hacerlo el responsable de la web:
 
 ## Pruebas
 
-Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar. El último resultado de cada una está en [`pruebas/RESULTADOS.md`](pruebas/RESULTADOS.md).
+Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar. El último resultado de cada una está en [`pruebas/RESULTADOS.md`](pruebas/RESULTADOS.md), que se genera con `node pruebas/informe.mjs`.
 
 ```bash
 npm install
@@ -113,6 +113,9 @@ npm test
 | `importacion` | Cada forma de que una importación llegue mal: lotes que faltan, sobran o se repiten, cuentas que no cuadran y fechas imposibles |
 | `funcion-importar` | La Edge Function real, con Deno, y fallos provocados en cada paso de la importación |
 | `avisos` | Avisos push desde la función: caducados, averiados y repetidos (servicio de avisos simulado) |
+| `turnos` | Avisos sin repetir: dos ejecuciones durante más de diez minutos con el reloj controlado, turnos perdidos, cortes y servicios que no contestan |
+| `programar` | `programar_importacion.sql` con las extensiones simuladas: valores mal puestos, secreto distinto, primera instalación y repetición |
+| `informe` | Que `RESULTADOS.md` no pueda dar por aprobada una prueba omitida, fallida o sin ejecutar; y el service worker al recibir avisos |
 | `cuentas` | Registro, entrada, salida y recuperación de contraseña en Chrome (servidor de cuentas simulado) |
 | `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
 | `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
@@ -129,16 +132,17 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 | --- | --- |
 | `npm run test:api` | Ministerio, Photon y OSRM reales |
 | `npm run test:importacion` | La lista real del Ministerio importada con la función real, tres veces a la vez y con fallos a medias |
-| `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal |
+| `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal, en cuatro partes: registro, recepción, suscripción caducada y renovación. Dice si falla el navegador, Google o LitroGo. Las claves se crean en cada ejecución y no se guardan |
 | `npm run test:publicada` | La web publicada en GitHub Pages |
 | `npm run test:postgres` | Migraciones, permisos y varias importaciones a la vez, en un PostgreSQL desechable: `PG_PRUEBAS=postgres://… npm run test:postgres` |
+| `npm run test:extensiones` | Migraciones y programación en la base de datos oficial de Supabase (`supabase/postgres`), con `pg_cron`, `pg_net` y Vault de verdad. Necesita Docker; se ejecuta en GitHub. No es un proyecto de Supabase |
 | `npm run test:supabase` | Un proyecto **real** de Supabase. Sin credenciales no se ejecuta (ver `supabase/LEEME.md`) |
 
 ### En GitHub
 
-En cada Pull Request se ejecuta `.github/workflows/pruebas.yml`, y cada comprobación sale por separado, en verde o en rojo: `npm test`, `npm run test:tipos`, enlaces y archivos, seguridad, y migraciones con permisos y concurrencia en PostgreSQL 15 y 17. No usa claves ni servicios externos, y una prueba omitida cuenta como fallo.
+En cada Pull Request se ejecuta `.github/workflows/pruebas.yml`, y cada comprobación sale por separado, en verde o en rojo: `npm test`, `npm run test:tipos`, enlaces y archivos, seguridad, migraciones con permisos y concurrencia en PostgreSQL 15 y 17, y la programación en la base oficial de Supabase 15 y 17. No usa claves ni servicios externos, y una prueba omitida cuenta como fallo.
 
-Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano, los lunes y en los PR que cambian algo que depende de ellos. Una prueba omitida pone el trabajo en rojo. La de un proyecto real de Supabase está aparte, en `supabase-real.yml`, y solo se lanza a mano.
+Las de servicios reales están en `servicios-externos.yml`: se lanzan a mano, los lunes y en los PR que cambian algo que depende de ellos. Una prueba omitida pone el trabajo en rojo. **Los dos trabajos del Ministerio salen en rojo en GitHub** porque su servidor no acepta conexiones desde allí (comprobado el 29/12/2026, también con `curl`): esas dos pruebas hay que lanzarlas desde un ordenador en España. La de un proyecto real de Supabase está aparte, en `supabase-real.yml`, y solo se lanza a mano.
 
 ## Logo
 
