@@ -1,34 +1,14 @@
 // Ejecuta la Edge Function de verdad (con Deno) contra la base de pruebas.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
 import { crearBase } from "./ayuda/base.mjs";
 import { crearServidor } from "./ayuda/servidor.mjs";
+import { arrancarFuncion, cruda, lista, madrid } from "./ayuda/funcion.mjs";
 
-const raiz = fileURLToPath(new URL("..", import.meta.url));
-const madrid = (ms) => new Date(ms).toLocaleString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }).replace(",", "");
-const cruda = (id, g95 = "1,500", extra = {}) => ({ IDEESS: String(id), "Rótulo": "REPSOL", "Dirección": "CALLE " + id, Localidad: "MADRID", Municipio: "Madrid", IDMunicipio: "4354", Provincia: "MADRID", "C.P.": "28001", Latitud: "40,400000", "Longitud (WGS84)": "-3,700000", Horario: "L-D: 24H", "Tipo Venta": "P", Margen: "D", "Precio Gasolina 95 E5": g95, "Precio Gasoleo A": "1,400", ...extra });
-let base, sb, minis, proc, url, respuesta;
-
-before(async () => {
-  base = await crearBase(); sb = await crearServidor(base);
-  minis = createServer((_, res) => { res.writeHead(respuesta.st || 200, { "Content-Type": "application/json" }); res.end(JSON.stringify(respuesta)); });
-  await new Promise((ok) => minis.listen(0, "127.0.0.1", ok));
-  proc = spawn(process.execPath, [raiz + "node_modules/deno/bin.cjs", "run", "--no-lock", "--node-modules-dir=none", "--allow-net", "--allow-env", "--allow-read", raiz + "supabase/functions/importar-precios/index.ts"], {
-    cwd: fileURLToPath(new URL("../supabase/functions/importar-precios", import.meta.url)),
-    env: { ...process.env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:8791", CRON_SECRET: "secreto", SUPABASE_URL: sb.url, SUPABASE_SERVICE_ROLE_KEY: sb.claveServidor, MIN_ESTACIONES: "3", MINISTERIO_API: `http://127.0.0.1:${minis.address().port}/` },
-  });
-  let log = ""; proc.stderr.on("data", (d) => (log += d)); proc.stdout.on("data", (d) => (log += d));
-  url = "http://127.0.0.1:8791/";
-  for (let i = 0; i < 200; i++) { try { await fetch(url); return; } catch { if (proc.exitCode !== null) break; await new Promise((r) => setTimeout(r, 200)); } }
-  throw new Error("La función no arrancó: " + log);
-}, { timeout: 60000 });
-after(() => { proc?.kill(); minis?.close(); sb?.cerrar(); });
-
-const llamar = async (s = "secreto") => { const r = await fetch(url, { method: "POST", headers: { "x-litrogo-cron": s } }); return { st: r.status, j: await r.json() }; };
-const lista = (l, fecha = madrid(Date.now() - 60000), res = "OK") => ({ Fecha: fecha, ListaEESSPrecio: l, ResultadoConsulta: res });
+let base, sb, fn, respuesta;
+before(async () => { base = await crearBase(); sb = await crearServidor(base); fn = await arrancarFuncion(sb, { puerto: 8791 }); }, { timeout: 60000 });
+after(() => { fn?.cerrar(); sb?.cerrar(); });
+const llamar = (s) => { fn.respuesta = respuesta; return fn.llamar(s); };
 const precio = async () => Number((await base.admin("select precio from precios_actuales where gasolinera_id = '1' and combustible_id = 'g95'")).rows[0]?.precio);
 
 test("sin el secreto correcto no hace nada", async () => {
@@ -55,4 +35,22 @@ test("se recupera en la siguiente ejecución y guarda el historial", async () =>
   respuesta = lista([cruda(1, "1,450"), cruda(2), cruda(3)]);
   assert.equal((await llamar()).st, 200); assert.equal(await precio(), 1.45);
   assert.equal(Number((await base.admin("select count(*) from historial_precios where gasolinera_id = '1' and combustible_id = 'g95'")).rows[0].count), 2);
+});
+
+test("fallo a mitad (cualquier lote, la publicación, base caída): siguen los precios anteriores y la siguiente se recupera", async () => {
+  const foto = async () => JSON.stringify((await base.admin("select gasolinera_id, combustible_id, precio::text, fecha_ministerio from precios_actuales order by 1, 2")).rows);
+  const l = (g95) => Array.from({ length: 5 }, (_, i) => cruda(i + 1, g95)); // 3 lotes de 2
+  respuesta = lista(l("1,450")); assert.equal((await llamar()).st, 200); const antes = await foto();
+  for (const [ruta, desde] of [["cargar_lote", 1], ["cargar_lote", 2], ["cargar_lote", 3], ["publicar_importacion", 1], ["iniciar_importacion", 1]]) {
+    let n = 0; sb.estado.fallar = (u) => u.endsWith("/rpc/" + ruta) && ++n >= desde;
+    respuesta = lista(l("1,100")); const r = await llamar(); sb.estado.fallar = null;
+    assert.equal(r.st, 500, ruta + desde); assert.equal(await foto(), antes, `${ruta} ${desde}: precios intactos`);
+    assert.equal(Number((await base.admin("select count(*) from importaciones_lotes")).rows[0].count), 0, "la zona de espera queda limpia");
+  }
+  let n = 0; sb.estado.fallar = (u) => u.endsWith("/rpc/cargar_lote") && ++n === 2; // un solo corte: se reintenta
+  const r = await llamar(); sb.estado.fallar = null; assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(await precio(), 1.1);
+  assert.equal(Number((await base.admin("select count(distinct fecha_ministerio) from precios_actuales")).rows[0].count), 1);
+});
+test("fechas del Ministerio imposibles o futuras no se importan", async () => {
+  for (const f of ["31/02/2026 10:00:00", "01/01/2099 10:00:00", "29/12/2026 25:00:00"]) { respuesta = lista([cruda(1), cruda(2), cruda(3), cruda(4), cruda(5)], f); assert.equal((await llamar()).st, 502, f); }
 });

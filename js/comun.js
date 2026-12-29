@@ -156,32 +156,41 @@ const GR = (() => {
         .catch((err) => { console.warn("No se pudieron actualizar los precios:", err.message); avisarFecha({ ...b, sinConexion: true }); });
       return { ...b, refrescando: true };
     }
-    try { return await descargarBloque(clave); }
-    catch (err) {
-      if (b && Date.now() - b.instante < CACHE_MAX_HORAS * 3600000) return { ...b, sinConexion: true };
-      throw err;
-    }
+    const reserva = b && Date.now() - b.instante < CACHE_MAX_HORAS * 3600000 ? { ...b, sinConexion: true } : null;
+    const nuevo = descargarBloque(clave);
+    if (!reserva) return nuevo;
+    // Si tarda más de 8 s se enseña lo guardado, con su aviso, y al llegar lo nuevo se cambia
+    let tarde = false;
+    nuevo.then(() => { if (tarde) window.dispatchEvent(new CustomEvent("datosactualizados")); }).catch(() => {});
+    return Promise.race([nuevo.catch(() => reserva), new Promise((ok) => setTimeout(() => { tarde = true; ok(reserva); }, 8000))]);
   }
   /* La fecha que se enseña es la del bloque más antiguo: nunca se presenta un precio como más nuevo de lo que es */
-  function unir(lista) {
+  function unir(lista, faltan = []) {
     const viejo = lista.reduce((a, b) => (b.instante < a.instante ? b : a));
     const d = { fecha: viejo.fecha, instante: viejo.instante, estaciones: lista.length === 1 ? lista[0].estaciones : lista.flatMap((b) => b.estaciones),
-      refrescando: lista.some((b) => b.refrescando), sinConexion: lista.some((b) => b.sinConexion) };
+      refrescando: lista.some((b) => b.refrescando), sinConexion: lista.some((b) => b.sinConexion), faltan };
     avisarFecha(d);
     return d;
   }
-  const avisarFecha = (d) => window.dispatchEvent(new CustomEvent("datoscargados", { detail: { fecha: d.fecha, instante: d.instante, sinConexion: d.sinConexion } }));
+  const avisarFecha = (d) => window.dispatchEvent(new CustomEvent("datoscargados", { detail: { fecha: d.fecha, instante: d.instante, sinConexion: d.sinConexion, refrescando: d.refrescando } }));
 
   /** Todas las gasolineras de España (12 MB). Solo para lo que de verdad lo necesita. */
   const datos = async () => unir([await bloque("todo")]);
-  /** Las gasolineras de las provincias que tocan los puntos dados: [{ lat, lon, radio }]. */
-  async function datosPara(puntos) {
+  /** Las gasolineras de las provincias que tocan los puntos dados: [{ lat, lon, radio }].
+      Con "parcial", si falla alguna provincia vecina se devuelven las demás y "faltan" dice cuáles:
+      quien lo use tiene que avisarlo. Sin él, una lista incompleta es un error. */
+  async function datosPara(puntos, { parcial = false } = {}) {
     const ids = new Set(puntos.flatMap((p) => C.provinciasEn(p.lat, p.lon, p.radio || 1)));
     if (!ids.size) throw new Error("FUERA_DE_ESPANA");
     if (ids.size > 8) return datos();
-    return unir(await Promise.all([...ids].map((id) => bloque("p" + id))));
+    const lista = [...ids], r = await Promise.allSettled(lista.map((id) => bloque("p" + id)));
+    const mal = r.find((x) => x.status === "rejected"), bien = r.filter((x) => x.status === "fulfilled").map((x) => x.value);
+    if (mal && (!parcial || !bien.length)) throw mal.reason;
+    return unir(bien, lista.filter((_, i) => r[i].status === "rejected"));
   }
-  const datosZona = (lat, lon, radio) => datosPara([{ lat, lon, radio }]);
+  const datosZona = (lat, lon, radio, op) => datosPara([{ lat, lon, radio }], op);
+  /** ¿Está abierta ahora mismo? Con la hora del lugar donde está. */
+  const abiertaAhora = (e) => C.abierta(e.horario, Date.now(), C.zonaDe(e.lat));
 
   /** Precios oficiales de un municipio y un combustible en una fecha (dd-mm-aaaa): [{ id, precio }]. */
   async function historicoMunicipio(fecha, idMunicipio, comb) {
@@ -848,7 +857,7 @@ const GR = (() => {
   setTimeout(() => idb.limpiar(), 4000);
 
   return {
-    calc: C, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
+    calc: C, abiertaAhora, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
     comparar, perfil, vehiculos, nombreCoche, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
     API, COMBUSTIBLES, combustible, icono, leer, guardar, historicoMunicipio, distanciaKm, urlMaps, geocodificar, sugerirDirecciones, distanciasCarretera, fuenteDistancias, direccionDe,
     pedirUbicacion, fmtPrecio, fmtEuros, fmtKm, esc, iniciales, logoHTML, favoritos, alertas, evaluarAlerta, comprobarAlertas, opiniones, toast, estrellasHTML, registrarPrecio, hoyClave,

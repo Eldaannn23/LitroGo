@@ -1,7 +1,10 @@
 // La web entera en Chrome real: los 10 apartados, errores, recuperación, móvil, teclado y sin conexión.
 import { describe, it as test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { servir, abrirChrome, contexto, vigilar, guardado, SOL, eess, LISTA } from "./ayuda/web.mjs";
+import { servir, abrirChrome, contexto, vigilar, guardado, SOL, eess, LISTA, ahora, madrid } from "./ayuda/web.mjs";
+
+/** Hace como si los precios guardados llevaran "h" horas en el navegador. */
+const envejecer = (p, h) => p.evaluate((h) => new Promise((ok) => { const r = indexedDB.open("gasoradar"); r.onsuccess = () => { const st = r.result.transaction("datos", "readwrite").objectStore("datos"); st.getAllKeys().onsuccess = (e) => { e.target.result.filter((k) => /^v2_/.test(k)).forEach((k) => { st.get(k).onsuccess = (x) => { const b = x.target.result; b.guardado -= h * 3600000; b.instante -= h * 3600000; st.put(b, k); }; }); st.transaction.oncomplete = ok; }; }; }), h);
 
 describe("web", { concurrency: 4 }, () => {
 let s, nav;
@@ -61,7 +64,7 @@ test("buscador: dirección inexistente, sugerencias con teclado y fuera de Espa�
 test("caída del Ministerio: lo dice, se recupera y nunca da por actuales precios viejos", async () => {
   const { p, red, ctx } = await abrir("buscador.html?q=sol", { red: { ministerio: false } });
   await espera(p, "#lista", "No se pudieron descargar"); red.ministerio = true; await p.click("#reintentar"); await espera(p, "#cuenta", "gasolineras");
-  await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open("gasoradar"); r.onsuccess = () => { const st = r.result.transaction("datos", "readwrite").objectStore("datos"); st.getAllKeys().onsuccess = (e) => { e.target.result.filter((k) => /^v2_/.test(k)).forEach((k) => { st.get(k).onsuccess = (x) => { const b = x.target.result; b.guardado -= 30 * 3600000; b.instante -= 30 * 3600000; st.put(b, k); }; }); st.transaction.oncomplete = ok; }; }; }));
+  await envejecer(p, 30);
   red.ministerio = false; await p.goto(s.url + "buscador.html"); await espera(p, "#aviso-datos", "no son de ahora"); assert.match(await p.innerText("#aviso-datos"), /30 horas/);
   red.ministerio = true; await p.reload(); await espera(p, "#cuenta", "gasolineras"); await p.waitForTimeout(300); assert.equal(await p.locator("#aviso-datos").count(), 0); await ctx.close();
 });
@@ -117,7 +120,7 @@ test("alertas: objetivo, cualquier bajada, aviso único y borrar", async () => {
 test("repostajes: validación, media oficial, consumo, CSV y borrar", async () => {
   const { p, fin } = await abrir("repostajes.html"); p.on("dialog", (d) => d.accept()); await p.waitForFunction(() => document.querySelector("#r-precio").value);
   const poner = async (dia, l, km) => { await p.fill("#r-fecha", dia); await p.fill("#r-litros", String(l)); await p.fill("#r-precio", "1.5"); await p.fill("#r-importe", String(l * 1.5)); await p.fill("#r-km", String(km)); await p.click('#form-repostaje button[type="submit"]'); };
-  const hace = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) + "T10:00";
+  const hace = (d) => new Date(ahora() - d * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }) + "T10:00";
   await poner(hace(10), 9999, 1); await espera(p, ".toast", "entre 0 y 500"); await poner(hace(10), 40, 1000); await espera(p, "#r-resumen", "1 repostaje"); await poner(hace(5), 30, 1500); await espera(p, "#r-resumen", "6 L/100");
   await poner(hace(2), 30, 1200); await espera(p, ".toast", "kilómetros no encajan"); assert.match(await p.innerText("#r-resumen"), /105,00/);
   const [d] = await Promise.all([p.waitForEvent("download"), p.click("#r-csv")]); assert.equal(d.suggestedFilename(), "litrogo-repostajes.csv"); await p.locator("[data-borrar]").first().click(); assert.equal(await p.locator("[data-borrar]").count(), 1); await fin();
@@ -145,5 +148,41 @@ test("sin conexión: la web abre con el service worker y conserva la fecha de lo
 test("rendimiento: resultados en menos de 3 s y poco peso propio", async () => {
   const { p, fin } = await abrir("index.html"); const t = Date.now(); await p.goto(s.url + "buscador.html?q=sol"); await p.waitForSelector(".tarjeta"); const ms = Date.now() - t; assert.ok(ms < 3000, ms + " ms");
   const kb = await p.evaluate(() => performance.getEntriesByType("resource").filter((r) => r.name.startsWith(location.origin)).reduce((a, r) => a + r.decodedBodySize, 0) / 1024); assert.ok(kb < 400, kb + " KB"); await fin();
+});
+
+test("una provincia vecina caída: se ven las demás y se avisa de que falta", async () => {
+  const red = { provinciasCaidas: ["45"] }, { p, ctx } = await abrir("buscador.html", { red, datos: { ...CON_ZONA, radio: 50 } });
+  await espera(p, "#aviso-provincias", "una provincia vecina"); assert.ok(await p.locator(".tarjeta").count() > 5);
+  red.provinciasCaidas = []; await p.click("#aviso-provincias button"); await p.waitForSelector("#aviso-provincias", { state: "detached" }); await ctx.close();
+});
+test("el Ministerio se queda colgado: a los 8 s se enseña lo guardado, con aviso", async () => {
+  const { p, red, ctx } = await abrir("buscador.html?q=sol"); await espera(p, "#cuenta", "gasolineras"); await p.waitForTimeout(300);
+  await envejecer(p, 13); red.colgado = true; const t = Date.now(); await p.goto(s.url + "buscador.html");
+  await p.locator("#aviso-datos").filter({ hasText: "No hemos podido conectar" }).waitFor({ timeout: 14000 }); assert.ok(await p.locator(".tarjeta").count() >= 40); assert.ok(Date.now() - t < 13000); await ctx.close();
+});
+test("el Ministerio contesta con precios viejos, sin fecha válida o del futuro", async () => {
+  const a = await abrir("buscador.html?q=sol", { red: { fecha: ahora() - 30 * 3600000 } }); await espera(a.p, "#aviso-datos", "Son los últimos que ha publicado el Ministerio"); await a.ctx.close();
+  for (const textoFecha of ["31/02/2026 10:00:00", madrid(ahora() + 2 * 3600000)]) { const b = await abrir("buscador.html?q=sol", { red: { textoFecha } }); await espera(b.p, "#lista", "No se pudieron descargar"); await b.ctx.close(); }
+});
+test("las de venta restringida se marcan y no cuentan como la más barata", async () => {
+  const { p, fin } = await abrir("buscador.html?q=sol", { red: { lista: [...LISTA(), eess(900, "COOPERATIVA", 1, 1.1, { "Tipo Venta": "R" })] } });
+  await espera(p, "#rutas-estado", "reales"); assert.match(await p.innerText("#st-barata"), /1,440/); await espera(p, ".tarjeta", "Solo socios o clientes"); await fin();
+});
+test("sin acceso externo inesperado: solo los servicios declarados", async () => {
+  const { p, red, fin } = await abrir("buscador.html?q=sol"); await espera(p, "#rutas-estado", "reales"); await p.waitForTimeout(500);
+  const otros = red.fuera.map((u) => new URL(u).hostname).filter((h) => !/^www\.google\.com$|openfreemap\.org$|arcgisonline\.com$|supabase\.co$/.test(h)); assert.deepEqual(otros, []); await fin();
+});
+test("dirección que no existe en /LitroGo/: la página 404 sale con su aspecto y sus enlaces", async () => {
+  const ctx = await contexto(nav), p = await ctx.newPage(); const r = await p.goto(s.url + "carpeta/no-existe"); assert.equal(r.status(), 404);
+  assert.ok(await p.evaluate(() => document.styleSheets.length > 0 && [...document.links].every((a) => a.pathname.startsWith("/LitroGo/") || a.origin !== location.origin)));
+  await p.locator('a[href="/LitroGo/"], a[href$="index.html"]').first().click(); await p.waitForSelector("#inicio-form"); await ctx.close();
+});
+test("calculadora sin rutas: el desvío usa la distancia estimada por carretera, no la línea recta", async () => {
+  const { p, fin } = await abrir("ahorro.html", { red: { rutas: false } }); await espera(p, "#c-barata-info", "BALLENOIL"); assert.ok(Math.abs(Number(await p.inputValue("#c-desvio")) - 7.8) <= 0.1, await p.inputValue("#c-desvio")); await fin();
+});
+test("después de publicar una versión nueva, la siguiente visita ya la usa entera", async () => {
+  const cambios = {}, sv = await servir(cambios), ctx = await contexto(nav, {}, { serviceWorkers: "allow" }); await guardado(ctx, CON_ZONA); const p = await ctx.newPage();
+  await p.goto(sv.url + "privacidad.html"); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => navigator.serviceWorker.controller);
+  cambios["js/config.js"] = "window.VERSION_NUEVA = 1; window.LITROGO_CONFIG = {};"; await p.reload(); assert.equal(await p.evaluate(() => window.VERSION_NUEVA), 1); await ctx.close(); sv.cerrar();
 });
 });

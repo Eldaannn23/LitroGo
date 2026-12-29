@@ -7,9 +7,10 @@ const leerSQL = (r) => readFileSync(new URL("../../supabase/" + r, import.meta.u
 export const MIGRACIONES = {
   inicial: "migraciones/20261110000001_esquema_inicial.sql",
   refuerzo: "migraciones/20261229000001_refuerzo_seguridad.sql",
+  atomica: "migraciones/20261230000001_importacion_atomica.sql",
 };
 
-export async function crearBase({ refuerzo = true } = {}) {
+export async function crearBase({ refuerzo = true, atomica = true } = {}) {
   const pg = new PGlite();
   await pg.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -25,6 +26,7 @@ export async function crearBase({ refuerzo = true } = {}) {
   await pg.exec(leerSQL(MIGRACIONES.inicial));
   await pg.exec(leerSQL("semillas.sql"));
   if (refuerzo) await pg.exec(leerSQL(MIGRACIONES.refuerzo));
+  if (refuerzo && atomica) await pg.exec(leerSQL(MIGRACIONES.atomica));
   return new Base(pg);
 }
 
@@ -46,6 +48,13 @@ export class Base {
   user(uid, sql, p) { return this.como("authenticated", uid, sql, p); }
   servidor(sql, p) { return this.como("service_role", null, sql, p); }
   admin(sql, p) { return this.pg.query(sql, p); }
+  /** Importa como lo hace la Edge Function: zona de espera por lotes y publicación única. "fecha" es SQL. */
+  async importar(lista, fecha = "now()", lote = 2000) {
+    const lotes = Math.ceil(lista.length / lote);
+    const id = (await this.servidor(`select public.iniciar_importacion(${fecha}, $1, $2) as id`, [lotes, lista.length])).rows[0].id;
+    for (let n = 1; n <= lotes; n++) await this.servidor("select public.cargar_lote($1, $2, $3)", [id, n, JSON.stringify(lista.slice((n - 1) * lote, n * lote))]);
+    return (await this.servidor("select public.publicar_importacion($1) as r", [id])).rows[0].r;
+  }
 }
 
 export const estacion = (id, precios = { g95: 1.5, diesel: 1.4 }, extra = {}) => ({

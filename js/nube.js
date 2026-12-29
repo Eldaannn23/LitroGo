@@ -25,8 +25,10 @@
   const combNube = (c) => A_NUBE[c] || c;
   const combLocal = (c) => DE_NUBE[c] || c;
 
-  let cliente = null, promesa = null, usuario = null, sincronizando = null, silencioso = false;
+  let cliente = null, promesa = null, usuario = null, sincronizando = null, silencioso = false, porCambiar = false;
   const SESION = "litrogo-sesion";
+  /* Se apunta además de avisar: si la librería ya estaba en la caché, el aviso puede salir antes de que la página escuche */
+  const pedirContrasena = () => { porCambiar = true; emitir("recuperarcontrasena", {}); };
   const emitir = (nombre, detalle) => window.dispatchEvent(new CustomEvent(nombre, { detail: detalle }));
 
   /* Versión fija y con firma: si el CDN sirviera otro archivo, el navegador no lo ejecuta */
@@ -57,14 +59,15 @@
         // fuera de este aviso, porque la librería mantiene un bloqueo mientras lo entrega
         setTimeout(() => {
           emitir("cambiosesion", { evento, usuario });
-          if (evento === "PASSWORD_RECOVERY") emitir("recuperarcontrasena", {});
+          if (evento === "PASSWORD_RECOVERY") pedirContrasena();
           if (evento === "SIGNED_IN" && usuario && antes !== usuario.id) sincronizar();
         }, 0);
       });
       const { data } = await conLimite(cliente.auth.getSession(), 10000);
       usuario = data?.session?.user || null;
       emitir("cambiosesion", { evento: "INICIAL", usuario });
-      if (recuperando && usuario) emitir("recuperarcontrasena", {});
+      if (recuperando && usuario) pedirContrasena();
+      push.renovar().catch((err) => console.warn("Avisos:", err.message));
       // al abrir cualquier página con sesión, se traen los datos de la nube (como mucho cada 2 minutos)
       if (usuario && Date.now() - GR.leer("nubeUltima", 0) > 120000) sincronizar();
       return cliente;
@@ -80,6 +83,7 @@
     if (/Invalid login credentials/i.test(m)) return "Correo o contraseña incorrectos.";
     if (/Email not confirmed/i.test(m)) return "Todavía no has confirmado tu correo. Revisa tu bandeja de entrada (y la de spam).";
     if (/already registered|already been registered/i.test(m)) return "Ya existe una cuenta con ese correo. Prueba a entrar o a recuperar la contraseña.";
+    if (c === "same_password") return "La contraseña nueva tiene que ser distinta de la anterior.";
     if (/Password should be|weak|pwned|leaked/i.test(m)) return "Esa contraseña no es segura. Usa al menos 8 caracteres con letras y números, que no hayas usado en otros sitios.";
     if (c === "over_email_send_rate_limit" || /email rate limit/i.test(m)) return "Se ha alcanzado el límite de correos de LitroGo por ahora (el servidor solo envía unos pocos por hora). Si ya pulsaste antes, revisa tu correo y la carpeta de spam: puede que la cuenta ya esté creada. Si no, vuelve a probar en un rato.";
     const seg = m.match(/after (\d+) seconds?/i);
@@ -113,10 +117,17 @@
     const { error } = await c.auth.signInWithPassword({ email: correo, password: contrasena });
     if (error) throw new Error(mensaje(error));
   }
-  async function salir() {
+  /** Lo que solo está en este dispositivo y se perdería al limpiarlo. */
+  function sinSubir() {
+    const n = (l, f) => l.filter(f).length;
+    return n(GR.favoritos.todos(), (x) => !x.subido) + n(GR.alertas.todas(), (x) => !x.nubeId) + n(GR.repostajes.todos(), (x) => !x.subido) + n(GR.vehiculos.todos(), (x) => !x.subido && x.marca) + cola.leer().length;
+  }
+  async function salir({ forzar = false } = {}) {
     const c = await iniciar();
     if (c && usuario) {
       await sincronizar();                                   // lo que quedara pendiente se sube antes de borrarlo de aquí
+      const n = sinSubir();
+      if (n && !forzar) { const e = new Error(`Hay ${n === 1 ? "un dato que no se ha podido" : n + " datos que no se han podido"} guardar en tu cuenta. Si sales ahora se perderá.`); e.pendientes = n; throw e; }
       try { await push.desactivar(); } catch {}
       await c.auth.signOut({ scope: "local" });
     }
@@ -127,7 +138,7 @@
   /* Los datos de la cuenta no se quedan en un dispositivo que puede ser compartido */
   function limpiarDispositivo() {
     ["favoritos", "alertas", "opiniones", "perfil", "nombre", "historial", "vehiculos", "repostajes", "nubeUltima", "nubeBorrar", "nubePerfil", "nubePerfilVisto", "tipoCuenta",
-      "nubeFusion", "nubePendientes", "ultimoOrigen", "ultimaPosicion", "posicionIP", "ultimaBusqueda", "recientes", "calc"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
+      "nubeFusion", "nubePendientes", "nubePush", "ultimoOrigen", "ultimaPosicion", "posicionIP", "ultimaBusqueda", "recientes", "calc"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
     try { localStorage.removeItem(SESION); } catch {}
   }
   async function recuperar(correo) {
@@ -139,6 +150,7 @@
     const c = await iniciar(); if (!c) throw new Error("La cuenta no está configurada.");
     const { error } = await c.auth.updateUser({ password: contrasena });
     if (error) throw new Error(mensaje(error));
+    porCambiar = false;
   }
   async function exportar() {
     const c = await iniciar(); const { data, error } = await c.rpc("exportar_mis_datos"); if (error) throw new Error(mensaje(error)); return data;
@@ -171,7 +183,8 @@
     if (!ids.length) return new Map();
     const [g, p] = await Promise.all([
       c.from("gasolineras").select("id, rotulo, direccion, municipio, id_municipio, lat, lon, horario").in("id", ids),
-      c.from("precios_actuales").select("gasolinera_id, combustible_id, precio").in("gasolinera_id", ids),
+      c.from("precios_actuales").select("gasolinera_id, combustible_id, precio").in("gasolinera_id", ids)
+        .gt("fecha_ministerio", new Date(Date.now() - 24 * 3600000).toISOString()), // si la importación se para, mejor sin precio que con uno viejo
     ]);
     const m = new Map();
     (g.data || []).forEach((e) => m.set(e.id, { id: e.id, rotulo: e.rotulo, direccion: e.direccion, municipio: e.municipio, idMunicipio: e.id_municipio, lat: e.lat, lon: e.lon, horario: e.horario, precios: {} }));
@@ -450,20 +463,34 @@
 
   /* ---------- Notificaciones con la web cerrada (Web Push) ---------- */
   const claveVapid = String(cfg.VAPID_PUBLIC_KEY || "");
+  const mismosBytes = (a, b) => { const x = new Uint8Array(a || []); return x.length === b.length && x.every((v, i) => v === b[i]); };
   const push = {
+    /** Una vez al día se vuelve a registrar: el servidor borra las suscripciones que el navegador da por
+        caducadas, y si ha entrado otra persona los avisos tienen que ser los suyos. */
+    async renovar() {
+      if (!usuario || !push.disponible() || Notification.permission !== "granted" || !(await push.activa())) return;
+      const v = GR.leer("nubePush", null);
+      if (v && v.u === usuario.id && Date.now() - v.t < 86400000) return;
+      await push.activar({ renovando: true });
+    },
     disponible: () => configurada && claveVapid.length > 60 && "serviceWorker" in navigator && "PushManager" in window,
     async activa() { if (!push.disponible()) return false; const reg = await navigator.serviceWorker.getRegistration(); return !!(await reg?.pushManager.getSubscription()); },
-    async activar() {
+    async activar({ renovando = false } = {}) {
       if (!push.disponible()) throw new Error("Este navegador no admite avisos con la web cerrada.");
       const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para recibir avisos con la web cerrada.");
       const reg = await navigator.serviceWorker.ready;
       const bytes = Uint8Array.from(atobSeguro(claveVapid), (x) => x.charCodeAt(0));
-      const s = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+      let s = await reg.pushManager.getSubscription();
+      // una suscripción hecha con otra clave ya no recibe nada: se cambia por una nueva
+      if (s && !mismosBytes(s.options.applicationServerKey, bytes)) { await s.unsubscribe(); s = null; }
+      s = s || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
       const j = s.toJSON();
       const { error } = await c.rpc("registrar_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
-      if (error) { await s.unsubscribe(); throw new Error(mensaje(error)); }
+      if (error) { if (!renovando) await s.unsubscribe(); throw new Error(mensaje(error)); }
+      GR.guardar("nubePush", { u: usuario.id, t: Date.now() });
     },
     async desactivar() {
+      try { localStorage.removeItem("gr_nubePush"); } catch {}
       if (!("serviceWorker" in navigator)) return;
       const reg = await navigator.serviceWorker.getRegistration(), s = await reg?.pushManager?.getSubscription();
       if (!s) return;
@@ -483,7 +510,7 @@
 
   envolver();
   GR.nube = {
-    configurada, iniciar, usuario: () => usuario, registrar, entrar, salir, recuperar, nuevaContrasena,
+    configurada, iniciar, usuario: () => usuario, porCambiar: () => porCambiar, registrar, entrar, salir, recuperar, nuevaContrasena,
     sincronizar, exportar, borrarCuenta, opinionesDe, publicarOpinion, borrarOpinion, reportarOpinion, push, mensaje,
   };
   /* La librería de cuentas solo se descarga si hace falta: con una sesión guardada, al volver de un
