@@ -193,7 +193,7 @@ Deno.serve(async (req) => {
     if (error) { await soltar(); return fallo("alertas: " + error.message, 500); }
     const euros = (n: number) => Number(n).toFixed(3).replace(".", ",");
     const avisar = async (a: Alerta) => {
-      const { data: subs } = await db.from("suscripciones_push").select("endpoint, p256dh, auth_clave").eq("usuario_id", a.usuario_id);
+      const { data: subs } = await db.from("suscripciones_push").select("endpoint, p256dh, auth_clave, creado_en").eq("usuario_id", a.usuario_id);
       let enviada = false;
       for (const s of subs || []) {
         try {
@@ -205,7 +205,9 @@ Deno.serve(async (req) => {
         } catch (err) {
           const codigo = (err as { statusCode?: number })?.statusCode;
           // 404 y 410: el navegador ya no quiere avisos. La web la vuelve a registrar si sigue activa.
-          if (codigo === 404 || codigo === 410) { await db.from("suscripciones_push").delete().eq("endpoint", s.endpoint); caducadas++; }
+          // Recién hecha, puede que el servicio de avisos todavía no la conozca (pasa con el de Google): se reintenta en la próxima.
+          const reciente = Date.now() - Date.parse(s.creado_en) < 10 * 60000;
+          if ((codigo === 404 || codigo === 410) && !reciente) { await db.from("suscripciones_push").delete().eq("endpoint", s.endpoint); caducadas++; }
           else { fallidas++; console.error("push:", codigo ?? (err as Error)?.message); }
         }
       }

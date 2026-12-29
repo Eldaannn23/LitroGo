@@ -30,6 +30,7 @@ test("avisa a quien toca, retira suscripciones caducadas y no da por avisado a q
   const [ana, beto, caro, sin] = await Promise.all(["ana", "beto", "caro", "sin"].map((n) => base.usuario(n + "@prueba.test")));
   for (const u of [ana, beto, caro, sin]) await base.user(u, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)");
   for (const [u, e] of [[ana, "movil"], [ana, "viejo"], [beto, "caducado"], [caro, "averiado"]]) await base.user(u, "select registrar_push($1, 'p', 'a')", [FCM + e]);
+  await base.admin("update suscripciones_push set creado_en = now() - interval '1 day'"); // las recién hechas se tratan aparte
   assert.equal((await importar("1,550")).push, 0, "por encima del objetivo no avisa");
   codigos = { [FCM + "viejo"]: 410, [FCM + "caducado"]: 404, [FCM + "averiado"]: 500 };
   let r = await importar("1,450");
@@ -39,6 +40,13 @@ test("avisa a quien toca, retira suscripciones caducadas y no da por avisado a q
   codigos = {}; r = await importar("1,450");
   assert.deepEqual([r.avisadas, enviados.length], [1, 1], "a Ana no se le repite; a Caro, que no lo recibió, sí le llega ahora"); assert.ok(enviados[0].endpoint.endsWith("averiado"));
   await base.user(beto, "select registrar_push($1, 'p', 'a')", [FCM + "nuevo"]); r = await importar("1,450"); assert.equal(enviados[0].endpoint, FCM + "nuevo", "Beto vuelve a registrarse y recibe su aviso");
+});
+test("un dispositivo recién registrado no se borra porque el servicio de avisos aún no lo conozca", async () => {
+  const u = await base.usuario("reciente@prueba.test"); await base.user(u, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)"); await base.user(u, "select registrar_push($1, 'p', 'a')", [FCM + "reciente"]);
+  codigos = { [FCM + "reciente"]: 410 }; let r = await importar("1,450"); assert.deepEqual([r.caducadas, r.fallidas], [0, 1]); assert.ok((await subs()).includes("reciente"));
+  codigos = {}; r = await importar("1,450"); assert.ok(enviados.some((e) => e.endpoint.endsWith("reciente")), "a la siguiente le llega");
+  await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null where usuario_id = $1", [u]); await base.admin("update suscripciones_push set creado_en = now() - interval '11 minutes' where usuario_id = $1", [u]);
+  codigos = { [FCM + "reciente"]: 410 }; r = await importar("1,450"); assert.equal(r.caducadas, 1, "pasados diez minutos, sí"); codigos = {};
 });
 test("muchas alertas sin dispositivo no tapan las que sí hay que avisar", async () => {
   await base.admin("insert into auth.users (email) select 'm' || i || '@prueba.test' from generate_series(1, 1200) i");

@@ -32,11 +32,14 @@ test("alerta → aviso real en Chrome → suscripción caducada real que se limp
   await base.user(id, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)");
   // se escucha dentro del service worker: getNotifications() sale vacío con Chrome automatizado aunque el aviso se enseñe
   const sw = ctx.serviceWorkers()[0]; await sw.evaluate(() => { self.vistos = []; const mostrar = registration.showNotification.bind(registration); registration.showNotification = (t, o) => { self.vistos.push(t + " | " + o.body); return mostrar(t, o); }; });
-  let r = await importar("1,450"); assert.deepEqual([r.push, r.caducadas, r.fallidas], [1, 0, 0], fn.registro());
+  let r = await importar("1,450");
+  // Google tarda a veces unos segundos en conocer una suscripción nueva: la función no la borra y lo reintenta en la siguiente importación
+  for (let i = 0; i < 5 && !r.push; i++) { assert.equal(r.caducadas, 0); console.log("   Google aún no conoce la suscripción; se reintenta"); await new Promise((ok) => setTimeout(ok, 2000)); r = await importar("1,450"); }
+  assert.deepEqual([r.push, r.caducadas, r.fallidas], [1, 0, 0], fn.registro());
   let aviso = null; for (let i = 0; i < 80 && !aviso; i++) { aviso = await sw.evaluate(() => self.vistos[0] || null); if (!aviso) await new Promise((ok) => setTimeout(ok, 250)); }
   assert.match(aviso || "no ha llegado en 20 s", /Bajada de precio \| REPSOL: 1,450/); console.log("   aviso recibido: " + aviso);
   // el navegador se da de baja sin decírselo al servidor: Google contesta 404/410 y se borra
-  await p.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).unsubscribe()); await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null");
+  await p.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).unsubscribe()); await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null"); await base.admin("update suscripciones_push set creado_en = now() - interval '1 day'");
   for (let i = 0; i < 6; i++) { r = await importar("1,450"); if (r.caducadas) break; await base.admin("update alertas set ultimo_aviso_en = null, ultimo_precio = null"); await new Promise((ok) => setTimeout(ok, 1500)); }
   assert.equal(r.caducadas, 1, "FCM no la ha dado por caducada: " + JSON.stringify(r)); assert.equal(Number((await base.admin("select count(*) from suscripciones_push")).rows[0].count), 0);
   assert.equal(await p.evaluate(() => GR.nube.push.activar().then(() => "ok", (e) => e.message)), "ok"); await base.admin("delete from suscripciones_push");
