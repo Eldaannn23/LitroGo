@@ -2,33 +2,45 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>LitroGo | Buscador de gasolineras</title>
+  <title>LitroGo | Buscador y mapa de gasolineras</title>
   <meta name="description" content="Busca gasolineras por dirección o con tu ubicación y ordénalas por precio o cercanía." />
-  <script>(function(){try{var t=localStorage.getItem("gr_tema");t=t?JSON.parse(t):null;if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="canonical" href="https://eldaannn23.github.io/LitroGo/buscador.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="LitroGo" />
+  <meta property="og:locale" content="es_ES" />
+  <meta property="og:title" content="LitroGo | Buscador y mapa de gasolineras" />
+  <meta property="og:description" content="Busca gasolineras por dirección o con tu ubicación y ordénalas por precio o cercanía." />
+  <meta property="og:url" content="https://eldaannn23.github.io/LitroGo/buscador.html" />
+  <meta property="og:image" content="https://eldaannn23.github.io/LitroGo/img/icono-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <script src="js/tema.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="img/icono-180.png" />
-  <meta name="theme-color" content="#0B0F0E" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <link rel="stylesheet" href="css/estilos.css" />
 </head>
-<body data-pagina="buscador" class="">
+<body data-pagina="buscador">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <header id="cabecera"></header>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <section class="hero hero-compacto contenedor">
-      <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio, actualizados cada día</span></span>
+      <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio</span></span>
       <h1>Buscador de <span class="grad">gasolineras</span></h1>
-      <p class="sub">Escribe una dirección o usa tu ubicación. Ordena por precio o por cercanía y abre la ruta en Google Maps.</p>
+      <p class="sub">Escribe una dirección o usa tu ubicación. Ordena por precio, cercanía o coste real y abre la ruta en Google Maps.</p>
 
       <form class="buscador" id="form-buscar" autocomplete="off">
         <div class="campo-dir">
           <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="direccion" type="text" placeholder="Escribe una dirección, ciudad o código postal" aria-label="Dirección" />
+          <input id="direccion" type="text" placeholder="Escribe una dirección, ciudad o código postal" aria-label="Dirección" aria-controls="sugerencias" />
           <div class="sugerencias oculto" id="sugerencias"></div>
         </div>
         <button type="button" class="btn btn-sec" id="btn-ubicacion">
@@ -44,16 +56,20 @@
           <input type="range" id="radio" min="2" max="50" step="1" value="10" />
           <span id="radio-val">10 km</span>
         </label>
+        <label class="filtro-check"><input type="checkbox" id="f-abiertas" />Abiertas ahora</label>
+        <label class="filtro-marca"><span class="solo-lector">Marca</span><select id="f-marca"><option value="">Todas las marcas</option></select></label>
+        <button type="button" class="chip" id="btn-radar" aria-pressed="false" title="Sigue tu posición y actualiza los resultados mientras te mueves"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span id="radar-txt">Activar radar</span></button>
       </div>
     </section>
 
     <section class="contenedor">
+      <div class="radar-info oculto" id="radar-info" aria-live="polite"></div>
       <div class="origen-txt oculto" id="origen-txt"></div>
       <div class="stats" id="stats">
         <div class="stat verde"><div class="lbl">Más barata</div><div class="val" id="st-barata">--</div><div class="det" id="st-barata-d">Busca para ver resultados</div></div>
         <div class="stat"><div class="lbl">Precio medio en la zona</div><div class="val" id="st-media">--</div><div class="det" id="st-media-d">&nbsp;</div></div>
         <div class="stat"><div class="lbl">Más cercana</div><div class="val" id="st-cerca">--</div><div class="det" id="st-cerca-d">&nbsp;</div></div>
-        <div class="stat ambar"><div class="lbl">Ahorro en 50 litros</div><div class="val" id="st-ahorro">--</div><div class="det" id="st-ahorro-d">Más barata frente a la más cara</div></div>
+        <div class="stat ambar"><div class="lbl">Ahorro real en un depósito</div><div class="val" id="st-ahorro">--</div><div class="det" id="st-ahorro-d">&nbsp;</div></div>
       </div>
 
       <div class="vista-movil" role="group" aria-label="Vista">
@@ -65,7 +81,7 @@
           <div class="cab-lista">
             <div>
               <h2>Gasolineras</h2>
-              <div class="cuenta" id="cuenta">Sin búsqueda todavía</div>
+              <div class="cuenta" id="cuenta" role="status">Sin búsqueda todavía</div>
               <div class="rutas-estado" id="rutas-estado"></div>
             </div>
             <div class="orden" role="group" aria-label="Ordenar">
@@ -73,6 +89,7 @@
                 <svg class="ico" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Precio</button>
               <button type="button" data-orden="distancia">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Cercanía</button>
+              <button type="button" data-orden="real" title="Llenar tu depósito más el combustible de ir y volver"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10h9M4 14h9"/></svg>Coste real</button>
             </div>
           </div>
           <div class="lista" id="lista">
@@ -107,13 +124,12 @@
         <button class="btn btn-primario" id="modal-si">Sí, usar mi ubicación</button>
         <button class="btn btn-fantasma" id="modal-no">No, prefiero escribir una dirección</button>
       </div>
-      <div class="nota">Tu ubicación solo se usa en tu navegador para calcular distancias.</div>
+      <div class="nota">Con tu ubicación pedimos las distancias por carretera y el nombre de tu calle a servicios de OpenStreetMap. No la guardamos en nuestros servidores. <a href="privacidad.html">Privacidad</a></div>
     </div>
   </div>
 
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
   <script src="js/comun.js"></script>
   <script src="js/nube.js"></script>
   <script src="js/ui.js"></script>

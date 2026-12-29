@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/ https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/ https://unpkg.com/@supabase/supabase-js@2.121.0/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/npm/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/ https://unpkg.com/leaflet@1.9.4/ https://unpkg.com/maplibre-gl@4.7.1/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://server.arcgisonline.com https://tiles.openfreemap.org; connect-src 'self' https://energia.serviciosmin.gob.es https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://photon.komoot.io https://ipwho.is https://get.geojs.io https://ipapi.co https://tiles.openfreemap.org https://*.supabase.co; worker-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LitroGo | Mis repostajes</title>
+  <meta name="description" content="Apunta tus repostajes y descubre tu gasto, tu consumo real y cuánto ahorras frente a la media oficial." />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0B0F0E" />
+  <meta name="robots" content="noindex, follow" />
+  <script src="js/tema.js"></script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="img/icono-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="img/icono-180.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/estilos.css" />
+</head>
+<body data-pagina="repostajes">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header id="cabecera"></header>
+
+  <main id="contenido" tabindex="-1">
+    <section class="hero-herr contenedor">
+      <span class="hero-etiqueta"><span class="punto-vivo"></span><span id="fecha-datos">Precios oficiales del Ministerio</span></span>
+      <h1>Mis <span class="grad">repostajes</span></h1>
+      <p>Apunta cada repostaje y verás tu gasto, tu consumo real y cuánto ahorras frente a la media oficial de ese día.</p>
+    </section>
+    <section class="contenedor seccion activa">
+      <div class="caja">
+        <h2>Tus números</h2>
+        <div class="mini-stats con-detalle" id="r-resumen"></div>
+      </div>
+      <div class="rejilla-2" style="margin-top:18px">
+        <form class="caja" id="form-repostaje" novalidate>
+          <h2>Apuntar un repostaje</h2>
+          <p class="desc">Si es de hoy, proponemos el precio oficial de la gasolinera.</p>
+          <div class="campos">
+            <div class="campo ancho"><label for="r-est">Gasolinera</label><div class="entrada"><select id="r-est"></select></div></div>
+            <div class="campo"><label for="r-coche">Vehículo</label><div class="entrada"><select id="r-coche"></select></div></div>
+            <div class="campo"><label for="r-comb">Combustible</label><div class="entrada"><select id="r-comb"></select></div></div>
+            <div class="campo ancho"><label for="r-fecha">Fecha y hora</label><div class="entrada"><input id="r-fecha" type="datetime-local" required /></div></div>
+            <div class="campo"><label for="r-litros">Litros</label><div class="entrada"><input id="r-litros" type="number" inputmode="decimal" step="0.01" min="0" required /><span class="unidad">L</span></div></div>
+            <div class="campo"><label for="r-precio">Precio</label><div class="entrada"><input id="r-precio" type="number" inputmode="decimal" step="0.001" min="0" required /><span class="unidad">€/L</span></div></div>
+            <div class="campo"><label for="r-importe">Importe</label><div class="entrada"><input id="r-importe" type="number" inputmode="decimal" step="0.01" min="0" required /><span class="unidad">€</span></div></div>
+            <div class="campo"><label for="r-km">Kilómetros del coche</label><div class="entrada"><input id="r-km" type="number" inputmode="numeric" step="1" min="0" placeholder="Opcional" /><span class="unidad">km</span></div></div>
+          </div>
+          <label class="check"><input type="checkbox" id="r-lleno" checked /><span>He llenado el depósito (sirve para calcular tu consumo real)</span></label>
+          <button class="btn btn-primario" type="submit" style="margin-top:18px;width:100%">Guardar repostaje</button>
+        </form>
+        <div class="caja">
+          <h2>Gasto por mes</h2>
+          <div id="r-meses" style="margin-top:14px"></div>
+        </div>
+      </div>
+      <div class="caja" style="margin-top:18px">
+        <div class="cab-caja"><h2>Todos tus repostajes</h2><button class="btn btn-fantasma btn-peq oculto" type="button" id="r-csv">Descargar para Excel (CSV)</button></div>
+        <div class="items" id="lista-repostajes"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="pie"></footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/calculos.js"></script>
+  <script src="js/comun.js"></script>
+  <script src="js/nube.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/herramientas.js"></script>
+</body>
+</html>

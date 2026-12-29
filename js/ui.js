@@ -5,17 +5,18 @@
 (() => {
   const { icono } = GR;
 
-  /* Los 9 apartados, en el orden de la navegación */
+  /* Los 10 apartados, en el orden de la navegación */
   const SECCIONES = [
     { n: 1, id: "inicio", t: "Inicio", href: "index.html", ic: "casa", d: "Resumen de tu zona y accesos rápidos" },
-    { n: 2, id: "buscador", t: "Buscador", href: "buscador.html", ic: "buscar", d: "Gasolineras cercanas, en lista y en el mapa" },
+    { n: 2, id: "buscador", t: "Buscador y mapa", corto: "Buscador", href: "buscador.html", ic: "buscar", d: "Gasolineras cercanas, en lista y en el mapa" },
     { n: 3, id: "comparador", t: "Comparador", href: "comparador.html", ic: "comparar", d: "Hasta 4 gasolineras lado a lado" },
     { n: 4, id: "ahorro", t: "Calculadora de ahorro", corto: "Calculadora", href: "ahorro.html", ic: "calc", grupo: "Ahorro", d: "Cuánto ahorras al mes y al año" },
     { n: 5, id: "estadisticas", t: "Historial y estadísticas", corto: "Historial", href: "estadisticas.html", ic: "grafica", grupo: "Ahorro", d: "Evolución de precios y tu zona" },
-    { n: 6, id: "favoritos", t: "Favoritos", href: "favoritos.html", ic: "estrella", grupo: "Mi LitroGo", d: "Tus gasolineras guardadas" },
-    { n: 7, id: "alertas", t: "Alertas de precios", corto: "Alertas", href: "alertas.html", ic: "campana", grupo: "Mi LitroGo", d: "Avisos cuando baja el precio" },
-    { n: 8, id: "cuenta", t: "Mi cuenta", href: "cuenta.html", ic: "usuario", grupo: "Mi LitroGo", d: "Vehículo, preferencias y tus datos" },
-    { n: 9, id: "opiniones", t: "Servicios y opiniones", corto: "Opiniones", href: "opiniones.html", ic: "chat", d: "Horarios, servicios y valoraciones" },
+    { n: 6, id: "repostajes", t: "Mis repostajes", corto: "Repostajes", href: "repostajes.html", ic: "surtidor", grupo: "Ahorro", d: "Gasto, consumo y ahorro de tu coche" },
+    { n: 7, id: "favoritos", t: "Favoritos", href: "favoritos.html", ic: "estrella", grupo: "Mi LitroGo", d: "Tus gasolineras guardadas" },
+    { n: 8, id: "alertas", t: "Alertas de precios", corto: "Alertas", href: "alertas.html", ic: "campana", grupo: "Mi LitroGo", d: "Avisos cuando baja el precio" },
+    { n: 9, id: "cuenta", t: "Mi cuenta", href: "cuenta.html", ic: "usuario", grupo: "Mi LitroGo", d: "Vehículos, preferencias y tus datos" },
+    { n: 10, id: "opiniones", t: "Servicios y opiniones", corto: "Opiniones", href: "opiniones.html", ic: "chat", d: "Horarios, servicios y valoraciones" },
   ];
   const pagina = document.body.dataset.pagina || "";
   const actual = SECCIONES.find((s) => s.id === pagina);
@@ -28,7 +29,7 @@
     const items = SECCIONES.filter((s) => s.grupo === nombre);
     const activo = items.some((s) => s.id === pagina);
     return `<div class="grupo-nav ${activo ? "activo" : ""}">
-      <button type="button" class="${activo ? "activo" : ""}" aria-haspopup="true">${icono(ic)}<span>${nombre}</span><svg class="ico flecha-abajo" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button type="button" class="${activo ? "activo" : ""}" aria-expanded="false">${icono(ic)}<span>${nombre}</span><svg class="ico flecha-abajo" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="desplegable">${items.map((s) => `<a href="${s.href}" class="${s.id === pagina ? "activo" : ""}"><span class="num">${s.n}</span>${icono(s.ic)}<span><b>${s.t}</b><small>${s.d}</small></span></a>`).join("")}</div>
     </div>`;
   }
@@ -68,11 +69,36 @@
     <ol class="menu-lista">${SECCIONES.map((s) => `<li><a href="${s.href}" class="${s.id === pagina ? "activo" : ""}"><span class="num">${s.n}</span>${icono(s.ic)}<span><b>${s.t}</b><small>${s.d}</small></span></a></li>`).join("")}</ol>
   </div>`;
   document.body.appendChild(panel);
+  let focoPrevio = null;
+  const enfocables = (el) => [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea')].filter((x) => x.offsetParent !== null);
   const abrirMenu = (si) => {
+    if (si === !panel.classList.contains("oculto")) return;
     panel.classList.toggle("oculto", !si);
     document.body.classList.toggle("menu-abierto", si);
     const b = document.getElementById("btn-menu"); if (b) b.setAttribute("aria-expanded", si);
+    if (si) { focoPrevio = document.activeElement; document.getElementById("menu-cerrar").focus(); } else focoPrevio?.focus();
   };
+
+  /* ---------- Ventanas: foco dentro, Escape para cerrar y vuelta al sitio de antes ---------- */
+  let ventana = null, alEscapar = null;
+  GR.abrirModal = (el, inicial, onEscape) => { ventana = el; alEscapar = onEscape || null; focoPrevio = document.activeElement; el.classList.remove("oculto"); (inicial || enfocables(el)[0])?.focus(); };
+  GR.cerrarModal = () => { if (!ventana) return; ventana.classList.add("oculto"); ventana = null; focoPrevio?.focus?.(); };
+  document.addEventListener("keydown", (ev) => {
+    const caja = ventana || (panel.classList.contains("oculto") ? null : panel);
+    if (!caja) return;
+    if (ev.key === "Escape" && ventana) { alEscapar?.(); GR.cerrarModal(); return; }
+    if (ev.key !== "Tab") return;
+    const l = enfocables(caja); if (!l.length) return;
+    const fuera = !caja.contains(document.activeElement);
+    if (ev.shiftKey ? fuera || document.activeElement === l[0] : fuera || document.activeElement === l[l.length - 1]) { ev.preventDefault(); (ev.shiftKey ? l[l.length - 1] : l[0]).focus(); }
+  });
+  // los grupos del menú de escritorio también se abren con teclado o tocando
+  document.querySelectorAll(".grupo-nav").forEach((g) => {
+    const b = g.querySelector("button"), poner = (si) => { g.classList.toggle("abierto", si); b.setAttribute("aria-expanded", si); };
+    b.addEventListener("click", () => poner(!g.classList.contains("abierto")));
+    g.addEventListener("focusout", (ev) => { if (!g.contains(ev.relatedTarget)) poner(false); });
+    g.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { poner(false); b.focus(); } });
+  });
   document.addEventListener("click", (ev) => {
     if (ev.target.closest("#btn-menu, [data-abrir-menu]")) { ev.preventDefault(); abrirMenu(true); return; }
     if (ev.target.closest("#menu-cerrar") || ev.target === panel) abrirMenu(false);
@@ -92,12 +118,12 @@
   const pie = document.getElementById("pie");
   if (pie) {
     pie.className = "pie";
-    const col = (titulo, ids) => `<div><h4>${titulo}</h4>${ids.map((id) => { const s = sinGrupo(id); return `<a href="${s.href}">${s.t}</a>`; }).join("")}</div>`;
+    const col = (titulo, ids) => `<div><h2 class="pie-titulo">${titulo}</h2>${ids.map((id) => { const s = sinGrupo(id); return `<a href="${s.href}">${s.t}</a>`; }).join("")}</div>`;
     pie.innerHTML = `<div class="contenedor pie-rejilla">
       <div class="pie-marca"><img class="logo-claro-pie" src="img/litrogo-logo.svg" alt="LitroGo" height="28" /><img class="logo-oscuro-pie" src="img/litrogo-logo-oscuro.svg" alt="LitroGo" height="28" />
         <p>Compara precios oficiales de carburantes y reposta donde de verdad ahorras.</p></div>
       ${col("Encontrar", ["inicio", "buscador", "comparador"])}
-      ${col("Ahorrar", ["ahorro", "estadisticas"])}
+      ${col("Ahorrar", ["ahorro", "estadisticas", "repostajes"])}
       ${col("Mi LitroGo", ["favoritos", "alertas", "cuenta", "opiniones"])}
     </div>
     <div class="contenedor pie-legal">
@@ -106,10 +132,16 @@
     </div>`;
   }
 
-  /* ---------- Etiqueta con la fecha de los datos, en cualquier página ---------- */
+  /* ---------- Fecha de los datos en cualquier página, y aviso si no son de ahora ---------- */
   window.addEventListener("datoscargados", (ev) => {
+    const { fecha, instante, sinConexion } = ev.detail, { estado, horas } = GR.calc.antiguedad(instante);
     const el = document.getElementById("fecha-datos");
-    if (el && ev.detail?.fecha) el.textContent = "Precios oficiales actualizados: " + ev.detail.fecha;
+    if (el) { el.textContent = "Precios oficiales del " + fecha.replace(/:\d\d$/, ""); el.parentElement.classList.toggle("retrasado", estado !== "actual"); }
+    let av = document.getElementById("aviso-datos");
+    if (estado === "actual" && !sinConexion) { av?.remove(); return; }
+    if (estado === "retrasado" && !sinConexion) return; // la fecha en ámbar basta mientras llega lo nuevo
+    if (!av) { av = document.createElement("div"); av.id = "aviso-datos"; av.className = "aviso-datos"; av.setAttribute("role", "status"); document.querySelector("main").prepend(av); }
+    av.innerHTML = `<div class="contenedor">${icono("info")}<span><b>Estos precios no son de ahora.</b> El Ministerio no responde, así que enseñamos los últimos que tenemos, de hace ${horas < 1.5 ? "una hora" : horas < 48 ? Math.round(horas) + " horas" : Math.round(horas / 24) + " días"}. Compruébalos antes de ir.</span></div>`;
   });
 
   /* ---------- Estado de la sesión en la cabecera ---------- */
@@ -126,6 +158,14 @@
   window.addEventListener("cambiosesion", pintarSesion);
   window.addEventListener("nubesincronizada", pintarSesion);
   pintarSesion();
+
+  /* ---------- Alertas: se comprueban al abrir cualquier página y cada 30 minutos ---------- */
+  const revisar = () => GR.comprobarAlertas().then((n) => { if (n) window.dispatchEvent(new CustomEvent("alertasavisadas")); }).catch(() => {});
+  setTimeout(revisar, 2500);
+  setInterval(() => { if (!document.hidden) revisar(); }, 30 * 60000);
+
+  /* ---------- Service worker: abre sin conexión y recibe los avisos ---------- */
+  if ("serviceWorker" in navigator && window.isSecureContext) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service worker:", err.message)));
 
   GR.SECCIONES = SECCIONES;
 })();

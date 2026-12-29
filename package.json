@@ -1,0 +1,20 @@
+{
+  "name": "litrogo-pruebas",
+  "private": true,
+  "description": "Solo para las pruebas: la web no necesita instalación ni compilación.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"pruebas/*.test.mjs\"",
+    "test:api": "node --test pruebas/api-real.test.mjs",
+    "test:funcion": "node --test pruebas/funcion-importar.test.mjs",
+    "test:web": "node --test pruebas/web.test.mjs pruebas/sincronizacion.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "deno": "^2.9.10",
+    "playwright-core": "^1.66.1"
+  },
+  "allowScripts": {
+    "deno@2.9.10": true
+  }
+}

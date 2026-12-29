@@ -7,7 +7,7 @@
 begin;
 drop trigger if exists al_crear_usuario on auth.users;
 drop view if exists public.gasto_mensual;
-drop table if exists public.ofertas, public.patrocinios, public.suscripciones_push, public.reportes_opinion,
+drop table if exists public.importaciones, public.registro_opiniones, public.ofertas, public.patrocinios, public.suscripciones_push, public.reportes_opinion,
   public.opiniones, public.alertas, public.repostajes, public.favoritos, public.vehiculos, public.perfiles,
   public.historial_precios, public.precios_actuales, public.gasolinera_servicios, public.gasolineras,
   public.limites_plan, public.servicios, public.combustibles cascade;
@@ -16,6 +16,8 @@ drop function if exists public.crear_perfil_nuevo_usuario(), public.marcar_actua
   public.distancia_km(double precision, double precision, double precision, double precision),
   public.gasolineras_cercanas(double precision, double precision, double precision, text),
   public.opiniones_de(text), public.valoracion_de(text), public.consumo_real(uuid), public.exportar_mis_datos(),
-  public.borrar_mi_cuenta(), public.importar_precios(jsonb, timestamptz), public.alertas_a_notificar() cascade;
+  public.borrar_mi_cuenta(), public.importar_precios(jsonb, timestamptz), public.alertas_a_notificar(),
+  public.limitar_reportes(), public.limitar_repostajes(), public.registrar_push(text, text, text), public.endpoint_push_valido(text),
+  public.cerrar_importacion(timestamptz, integer, integer), public.rearmar_alertas() cascade;
 drop type if exists public.tipo_cuenta, public.estado_alerta, public.tipo_alerta, public.estado_opinion cascade;
 commit;

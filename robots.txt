@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://eldaannn23.github.io/LitroGo/sitemap.xml

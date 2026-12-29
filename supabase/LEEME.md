@@ -7,16 +7,16 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 | Archivo | Para qué |
 | --- | --- |
 | `migraciones/20261110000001_esquema_inicial.sql` | Crea las 17 tablas, las funciones, los disparadores y toda la seguridad (RLS) |
+| `migraciones/20261229000001_refuerzo_seguridad.sql` | Cierra permisos, corrige límites y consumo, y añade el registro de importaciones |
 | `semillas.sql` | Rellena los catálogos: combustibles, servicios y límites por tipo de cuenta |
 | `functions/importar-precios/index.ts` | Edge Function: descarga los precios del Ministerio y avisa de las alertas cumplidas |
 | `migraciones/20261110000002_programar_importacion.sql` | Ejecuta la función cada 30 minutos |
-| `pruebas/` | Pruebas de seguridad en un PostgreSQL local (no ejecutar en Supabase) |
 
 ## Puesta en marcha (unos 15 minutos)
 
 1. **Crea el proyecto** en [supabase.com](https://supabase.com): New project → nombre `litrogo` → región **Central EU (Frankfurt)** o **West EU (Ireland)**.
-2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después, `semillas.sql` → Run.
-3. **Configura el correo**: Authentication → Sign In / Providers → Email: deja activada la confirmación del correo. En Authentication → URL Configuration pon la dirección donde publiques la web (por ejemplo `https://litrogo.netlify.app`) en *Site URL* y en *Redirect URLs*.
+2. **Crea las tablas**: SQL Editor → pega `migraciones/20261110000001_esquema_inicial.sql` → Run. Después `semillas.sql` → Run y, por último, `migraciones/20261229000001_refuerzo_seguridad.sql` → Run. **Si ya tenías la base creada, ejecuta solo `semillas.sql` y esta última**: se puede repetir sin perder datos.
+3. **Configura el correo**: Authentication → Sign In / Providers → Email: deja activada la confirmación del correo. En Authentication → URL Configuration pon la dirección donde publiques la web (por ejemplo `https://eldaannn23.github.io/LitroGo/`) en *Site URL* y en *Redirect URLs*.
 4. **Importa los precios** (necesario para guardar favoritos y opiniones en la nube):
    - Edge Functions → Deploy a new function → nombre `importar-precios` → pega `functions/importar-precios/index.ts` → desactiva **Verify JWT** → Deploy.
    - Edge Functions → Secrets → añade `CRON_SECRET` con una cadena larga y aleatoria.
@@ -24,13 +24,27 @@ La web funciona sin esto. Cuando lo configures, aparecerá el inicio de sesión 
 5. **Conecta la web**: Project Settings → API Keys → copia la **Project URL** y la **Publishable key** (`sb_publishable_...`) en `js/config.js`.
 6. **Publica la web** en `https://` (Netlify, Cloudflare Pages o GitHub Pages). Abierta con doble clic funciona el inicio de sesión, pero no los enlaces de confirmación ni los de recuperar la contraseña.
 
+## Avisos con la web cerrada (opcional)
+
+1. Genera un par de claves: `npx web-push generate-vapid-keys`.
+2. Edge Functions → Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_CONTACTO` (`mailto:` con tu correo).
+3. Copia **solo la pública** en `VAPID_PUBLIC_KEY` de `js/config.js`. Hasta entonces, la web no ofrece esta opción.
+
+## Comprobar que se importa
+
+```sql
+select * from public.importaciones order by id desc limit 10;
+```
+
+Si no aparece una fila nueva cada 30 minutos, mira los registros de la función.
+
 **Nunca** pongas la **Secret key** (`sb_secret_...`) ni la `service_role` en `js/config.js`: se saltan todas las reglas. La web lo detecta y se niega a usarla.
 
 ## Qué se sincroniza
 
 | Dato | Sin cuenta | Con cuenta |
 | --- | --- | --- |
-| Favoritos, alertas, vehículo principal, nombre y preferencias | En este navegador | En la cuenta, en todos los dispositivos |
+| Favoritos, alertas, repostajes, vehículos, nombre y preferencias | En este navegador | En la cuenta, en todos los dispositivos |
 | Opiniones | Solo las ves tú | Públicas, con el nombre que elijas |
 | Comparador, última búsqueda, calculadora | En este navegador | En este navegador (no son datos personales) |
 
@@ -38,6 +52,4 @@ La primera vez que entras en un dispositivo, lo que tenías guardado en él se s
 
 ## Pruebas en local
 
-```bash
-python3 pruebas/ejecutar_pruebas.py "host=localhost port=5432 user=postgres"
-```
+Desde la carpeta principal: `npm install` y `npm test` (ver el `README.md`). No tocan ningún proyecto de Supabase real.
