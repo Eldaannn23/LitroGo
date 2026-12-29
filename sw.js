@@ -5,8 +5,9 @@
    - Los precios y los demás servicios externos NO pasan por aquí: los precios guardados
      los gestiona js/comun.js, que sabe de cuándo son y avisa si no son de ahora.
    ========================================================== */
-const CACHE = "litrogo-3";
-const BASE = ["index.html", "buscador.html", "css/estilos.css", "js/tema.js", "js/config.js", "js/calculos.js", "js/comun.js", "js/nube.js", "js/ui.js", "js/principal.js", "js/herramientas.js",
+const CACHE = "litrogo-4";
+const BASE = ["index.html", "buscador.html", "comparador.html", "ahorro.html", "estadisticas.html", "repostajes.html", "favoritos.html", "alertas.html", "cuenta.html", "opiniones.html", "privacidad.html",
+  "css/estilos.css", "js/tema.js", "js/config.js", "js/calculos.js", "js/comun.js", "js/nube.js", "js/ui.js", "js/principal.js", "js/herramientas.js",
   "img/litrogo-logo.svg", "img/litrogo-logo-oscuro.svg", "img/litrogo-icono.svg", "favicon.svg", "fuentes/inter.woff2", "fuentes/sora.woff2"];
 
 self.addEventListener("install", (ev) => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE.map((f) => new Request(f, { cache: "reload" }))))); });

@@ -74,7 +74,7 @@ function convertir(e: Record<string, unknown> | null) {
   const precios: Record<string, number> = {};
   for (const [id, campo] of Object.entries(CAMPOS)) {
     const p = Math.round((num(e[campo]) || 0) * 1000) / 1000;   // los tres decimales que guarda la base
-    if (p > 0.2 && p < 9.999) precios[id] = p;
+    if (p > 0.2 && p < (id === "hidrogeno" ? 50 : 9.999)) precios[id] = p;   // el hidrógeno va por kilos: de 10 a 25 €
   }
   const cp = texto(e["C.P."]), venta = texto(e["Tipo Venta"]), margen = texto(e["Margen"]);
   return {

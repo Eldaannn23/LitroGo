@@ -195,7 +195,7 @@
     if (!estado.origen) return;
     const o = estado.origen;
     marcadorYo = L.marker([o.lat, o.lon], {
-      draggable: true, zIndexOffset: 2000,
+      draggable: true, zIndexOffset: 2000, title: "Tu punto de búsqueda",
       icon: L.divIcon({ className: "", html: '<div class="yo"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
     }).bindTooltip("Tu punto de búsqueda. Arrástralo si no está bien situado.").addTo(mapa);
     marcadorYo.on("dragend", () => {
@@ -226,7 +226,7 @@
     : `${fmtKm(e.distancia)} en línea recta`;
 
   function popupHTML(e) {
-    return `<div class="pop"><h4 class="pop-marca">${GR.logoHTML(e.rotulo, "mini")}${esc(e.rotulo)}</h4><p>${esc(e.direccion)}, ${esc(e.municipio)}<br>${textoDistancia(e)}</p>
+    return `<div class="pop"><h3 class="pop-marca">${GR.logoHTML(e.rotulo, "mini")}${esc(e.rotulo)}</h3><p>${esc(e.direccion)}, ${esc(e.municipio)}<br>${textoDistancia(e)}</p>
       <div class="precio ${nivel(e.precio)}">${fmtPrecio(e.precio)} <small>€/L</small></div>
       <a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, estado.origen)}" target="_blank" rel="noopener">${icono("ruta")}Abrir en Google Maps</a></div>`;
   }

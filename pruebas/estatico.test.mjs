@@ -57,6 +57,8 @@ test("contraste de los textos (WCAG AA, 4,5:1) en claro y oscuro", () => {
   for (const [n, t] of [["claro", claro], ["oscuro", oscuro]]) for (const c of ["texto", "texto-2", "texto-3", "acento-texto", "ambar-texto", "verde", "rojo"]) for (const f of ["bg", "bg-2", "card"]) {
     const k = contraste(t[c], t[f]); assert.ok(k >= 4.5, `${n}: --${c} sobre --${f} = ${k.toFixed(2)}`);
   }
+  // --ambar no llega sobre blanco (2,8:1): solo vale para dibujos y bordes; los textos usan --ambar-texto
+  assert.deepEqual([...css.matchAll(/^([^{}\n]+)\{[^}]*[ ;{]color: var\(--ambar\)/gm)].map((m) => m[1].trim()).filter((x) => !/svg|estrellas/.test(x)), []);
 });
 test("el service worker guarda archivos que existen y no toca los precios", () => {
   const sw = leer("sw.js"), base = JSON.parse(sw.match(/const BASE = (\[[\s\S]*?\]);/)[1]);

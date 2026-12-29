@@ -49,6 +49,11 @@ test("corrección de un precio con la misma fecha: el historial se queda con el 
     assert.equal((await uno(x, "select string_agg(precio::text, ' ') h from historial_precios")).h, auditoria ? "1.500" : "1.900", auditoria ? "" : "así fallaba antes");
   }
 });
+test("el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer", async () => {
+  const p = S.convertir({ IDEESS: "1", Latitud: "40,4", "Longitud (WGS84)": "-3,7", "Precio Hidrogeno": "19,990", "Precio Gasoleo A": "19,990" }).precios; assert.deepEqual(p, { hidrogeno: 19.99 });
+  await assert.rejects((await crearBase({ auditoria: false })).importar([estacion(1, p)]), /check constraint/, "así fallaba antes");
+  const x = await crearBase(); await x.importar([estacion(1, p)]); assert.equal((await uno(x, "select precio::text p from precios_actuales")).p, "19.990"); await assert.rejects(x.importar([estacion(1, { diesel: 19.99 })]), /check constraint/);
+});
 test("una importación abandonada queda apuntada en el registro y se limpia sola", async () => {
   const x = await crearBase(); await x.servidor("select iniciar_importacion(now(), 3, 6, 12)"); await x.admin("update importaciones_en_curso set creado_en = now() - interval '2 hours'");
   await x.importar([estacion(1)]); const r = (await x.admin("select error, estaciones from importaciones order by id")).rows;

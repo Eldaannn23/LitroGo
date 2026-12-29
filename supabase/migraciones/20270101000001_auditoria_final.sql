@@ -150,7 +150,15 @@ alter function public.alertas_a_notificar() set statement_timeout = '60s';
 alter function public.rearmar_alertas() set statement_timeout = '60s';
 
 -- ---------------------------------------------------------------------
--- 7. Permisos, uno a uno
+-- 7. El hidrógeno se vende por kilos, de 10 a 25 €: con el tope de los litros se perdían casi todos sus precios
+-- ---------------------------------------------------------------------
+alter table public.precios_actuales drop constraint if exists precios_actuales_precio_check, drop constraint if exists precios_actuales_check,
+  add constraint precios_actuales_precio_check check (precio > 0.2 and precio < case when combustible_id = 'hidrogeno' then 50 else 9.999 end);
+alter table public.historial_precios drop constraint if exists historial_precios_precio_check, drop constraint if exists historial_precios_check,
+  add constraint historial_precios_precio_check check (precio > 0.2 and precio < case when combustible_id = 'hidrogeno' then 50 else 9.999 end);
+
+-- ---------------------------------------------------------------------
+-- 8. Permisos, uno a uno
 -- ---------------------------------------------------------------------
 revoke all on function public.limitar_repostajes(), public.revisar_reportes(), public.limitar_alertas_guardadas(), public.registrar_historial(),
   public.iniciar_importacion(timestamptz, integer, integer, integer), public.tomar_turno(text, integer), public.soltar_turno(text, uuid)
