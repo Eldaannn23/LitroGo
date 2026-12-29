@@ -1,0 +1,3 @@
+# Los mismos saltos de línea en todos los equipos: sin esto, al clonar en Windows fallan las pruebas que leen los archivos
+# y resumen.sh no se puede ejecutar.
+* text=auto eol=lf
