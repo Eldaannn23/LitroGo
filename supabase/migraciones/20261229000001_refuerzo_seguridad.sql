@@ -26,7 +26,7 @@ revoke all on all sequences in schema public from anon, authenticated;
 revoke insert, update on public.vehiculos, public.favoritos, public.repostajes, public.alertas,
                          public.suscripciones_push, public.opiniones, public.reportes_opinion from authenticated;
 
-grant insert (usuario_id, marca, modelo, anio, combustible_id, consumo_medio, deposito_litros, principal),
+grant insert (id, usuario_id, marca, modelo, anio, combustible_id, consumo_medio, deposito_litros, principal),
       update (marca, modelo, anio, combustible_id, consumo_medio, deposito_litros, principal)
   on public.vehiculos to authenticated;
 grant insert (usuario_id, gasolinera_id) on public.favoritos to authenticated;

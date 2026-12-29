@@ -26,43 +26,54 @@
   const combLocal = (c) => DE_NUBE[c] || c;
 
   let cliente = null, promesa = null, usuario = null, sincronizando = null, silencioso = false;
+  const SESION = "litrogo-sesion";
   const emitir = (nombre, detalle) => window.dispatchEvent(new CustomEvent(nombre, { detail: detalle }));
 
+  /* Versión fija y con firma: si el CDN sirviera otro archivo, el navegador no lo ejecuta */
+  const SDK = { version: "2.121.0", firma: "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" };
   function cargarScript(src) {
-    return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+    return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = src; s.integrity = SDK.firma; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
   }
+  const conLimite = (p, ms) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error("El servidor de cuentas no responde.")), ms))]);
 
   async function iniciar() {
     if (!configurada) return null;
     if (promesa) return promesa;
     promesa = (async () => {
+      const recuperando = /type=recovery/.test(location.hash);
       if (!window.supabase?.createClient) {
-        for (const src of ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js", "https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"]) {
-          try { await cargarScript(src); if (window.supabase?.createClient) break; } catch {}
+        for (const cdn of ["https://cdn.jsdelivr.net/npm/", "https://unpkg.com/"]) {
+          try { await cargarScript(`${cdn}@supabase/supabase-js@${SDK.version}/dist/umd/supabase.js`); if (window.supabase?.createClient) break; } catch {}
         }
       }
       if (!window.supabase?.createClient) throw new Error("No se pudo cargar la librería de Supabase.");
       cliente = window.supabase.createClient(cfg.SUPABASE_URL.replace(/\/$/, ""), CLAVE, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "litrogo-sesion" },
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: SESION },
       });
-      const { data } = await cliente.auth.getSession();
-      usuario = data?.session?.user || null;
+      // el aviso de sesión se escucha ANTES de leerla: así no se pierde el de recuperar la contraseña
       cliente.auth.onAuthStateChange((evento, sesion) => {
         const antes = usuario?.id;
         usuario = sesion?.user || null;
-        emitir("cambiosesion", { evento, usuario });
-        if (evento === "PASSWORD_RECOVERY") emitir("recuperarcontrasena", {});
-        if (evento === "SIGNED_IN" && usuario && antes !== usuario.id) sincronizar({ fusionar: true });
+        // fuera de este aviso, porque la librería mantiene un bloqueo mientras lo entrega
+        setTimeout(() => {
+          emitir("cambiosesion", { evento, usuario });
+          if (evento === "PASSWORD_RECOVERY") emitir("recuperarcontrasena", {});
+          if (evento === "SIGNED_IN" && usuario && antes !== usuario.id) sincronizar();
+        }, 0);
       });
+      const { data } = await conLimite(cliente.auth.getSession(), 10000);
+      usuario = data?.session?.user || null;
       emitir("cambiosesion", { evento: "INICIAL", usuario });
+      if (recuperando && usuario) emitir("recuperarcontrasena", {});
       // al abrir cualquier página con sesión, se traen los datos de la nube (como mucho cada 2 minutos)
       if (usuario && Date.now() - GR.leer("nubeUltima", 0) > 120000) sincronizar();
       return cliente;
-    })().catch((err) => { console.warn("LitroGo nube:", err); promesa = null; emitir("cambiosesion", { evento: "ERROR", usuario: null }); return null; });
+    })().catch((err) => { console.warn("LitroGo nube:", err.message); promesa = null; emitir("cambiosesion", { evento: "ERROR", usuario: null }); return null; });
     return promesa;
   }
 
   /* ---------- Mensajes de error comprensibles ---------- */
+  const sinRed = (error) => /Failed to fetch|NetworkError|network|Load failed|no responde/i.test(String(error?.message || error || ""));
   function mensaje(error) {
     const m = String(error?.message || error || "");
     const c = String(error?.code || "");
@@ -79,7 +90,9 @@
     if (c === "23505") return "Ya estaba guardado en tu cuenta.";
     if (c === "23503") return "Esta gasolinera aún no está en la base de datos; se guardará en tu cuenta en cuanto se importen los precios.";
     if (c === "23514") return "Algún dato no es válido. Revísalo e inténtalo de nuevo.";
-    if (/Failed to fetch|NetworkError|network/i.test(m)) return "No hay conexión con el servidor. Lo guardamos en este dispositivo y lo subiremos más tarde.";
+    if (/REPORTE_PROPIO/.test(m)) return "No puedes reportar tu propia opinión.";
+    if (/DEMASIADOS_REPORTES/.test(m)) return "Has enviado muchos reportes hoy. Vuelve a intentarlo mañana.";
+    if (sinRed(error)) return "El servidor de cuentas no responde ahora mismo. Lo que guardes se queda en este dispositivo y se subirá cuando vuelva.";
     return "No se pudo completar. " + (m ? "(" + m.slice(0, 120) + ")" : "");
   }
 
@@ -101,12 +114,21 @@
     if (error) throw new Error(mensaje(error));
   }
   async function salir() {
-    const c = await iniciar(); if (!c) return;
-    await c.auth.signOut();
+    const c = await iniciar();
+    if (c && usuario) {
+      await sincronizar();                                   // lo que quedara pendiente se sube antes de borrarlo de aquí
+      try { await push.desactivar(); } catch {}
+      await c.auth.signOut({ scope: "local" });
+    }
     usuario = null;
-    // los datos de la cuenta no se quedan en un dispositivo que puede ser compartido
-    ["favoritos", "alertas", "opiniones", "perfil", "nombre", "historial", "nubeFusion", "nubeUltima", "nubePendientes", "tipoCuenta"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
+    limpiarDispositivo();
     emitir("cambiosesion", { evento: "SIGNED_OUT", usuario: null });
+  }
+  /* Los datos de la cuenta no se quedan en un dispositivo que puede ser compartido */
+  function limpiarDispositivo() {
+    ["favoritos", "alertas", "opiniones", "perfil", "nombre", "historial", "vehiculos", "repostajes", "nubeUltima", "nubeBorrar", "nubePerfil", "nubePerfilVisto", "tipoCuenta",
+      "nubeFusion", "nubePendientes", "ultimoOrigen", "ultimaPosicion", "posicionIP", "ultimaBusqueda", "recientes", "calc"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
+    try { localStorage.removeItem(SESION); } catch {}
   }
   async function recuperar(correo) {
     const c = await iniciar(); if (!c) throw new Error("La cuenta no está configurada.");
@@ -121,9 +143,16 @@
   async function exportar() {
     const c = await iniciar(); const { data, error } = await c.rpc("exportar_mis_datos"); if (error) throw new Error(mensaje(error)); return data;
   }
-  async function borrarCuenta() {
-    const c = await iniciar(); const { error } = await c.rpc("borrar_mi_cuenta"); if (error) throw new Error(mensaje(error));
-    await salir();
+  /** Pide la contraseña otra vez: una sesión olvidada abierta no basta para borrar la cuenta. */
+  async function borrarCuenta(contrasena) {
+    const c = await iniciar(); if (!c || !usuario) throw new Error("Vuelve a entrar en tu cuenta.");
+    const r = await c.auth.signInWithPassword({ email: usuario.email, password: contrasena });
+    if (r.error) throw new Error(/Invalid login/i.test(r.error.message) ? "La contraseña no es correcta." : mensaje(r.error));
+    const { error } = await c.rpc("borrar_mi_cuenta"); if (error) throw new Error(mensaje(error));
+    try { await push.desactivar(); } catch {}
+    try { await c.auth.signOut({ scope: "local" }); } catch {}
+    usuario = null; limpiarDispositivo();
+    emitir("cambiosesion", { evento: "SIGNED_OUT", usuario: null });
   }
 
   /* ---------- Conversión entre el navegador y la base de datos ---------- */
@@ -150,188 +179,298 @@
     return m;
   }
 
+  const vehiculoANube = (v) => ({
+    marca: (v.marca || "Mi coche").slice(0, 40), modelo: (v.modelo || "Sin modelo").slice(0, 60), anio: v.anio ? Number(v.anio) : null,
+    combustible_id: combNube(v.combustible || "g95"), consumo_medio: v.consumo || null, deposito_litros: v.deposito || null,
+  });
+  const vehiculoALocal = (r) => ({ id: r.id, marca: r.marca === "Mi coche" ? "" : r.marca, modelo: r.modelo === "Sin modelo" ? "" : r.modelo, anio: r.anio || "",
+    combustible: combLocal(r.combustible_id), consumo: Number(r.consumo_medio) || 6.5, deposito: Number(r.deposito_litros) || 50, principal: r.principal, subido: true });
+  const repostajeANube = (r, vehs) => ({
+    id: r.id, vehiculo_id: vehs.has(r.vehiculoId) ? r.vehiculoId : null, gasolinera_id: r.estacionId || null, combustible_id: combNube(r.combustible), fecha: new Date(r.fecha).toISOString(),
+    litros: r.litros, precio_litro: r.precio, importe_total: r.importe, kilometros: r.km || null, deposito_lleno: !!r.lleno, precio_medio_zona: r.mediaZona || null,
+  });
+  const repostajeALocal = (r) => ({ id: r.id, vehiculoId: r.vehiculo_id, estacionId: r.gasolinera_id, combustible: combLocal(r.combustible_id), fecha: Date.parse(r.fecha), litros: Number(r.litros),
+    precio: Number(r.precio_litro), importe: Number(r.importe_total), km: r.kilometros, lleno: r.deposito_lleno, mediaZona: r.precio_medio_zona ? Number(r.precio_medio_zona) : null, subido: true });
+
   /* ---------- Sincronización ----------
-     La primera vez que se entra en un dispositivo se FUSIONA lo que hay en el
-     navegador con la cuenta (no se pierde nada). Después, la cuenta manda. */
-  function sincronizar(opc = {}) {
+     Cada dato local lleva una marca cuando ya está en la cuenta ("subido", o "nubeId" en las
+     alertas). En cada sincronización:
+       1. se borran de la cuenta los borrados pendientes (hechos sin conexión),
+       2. se sube lo que no lleva marca,
+       3. lo marcado que ya no está en la cuenta se borró en otro dispositivo: se quita,
+       4. lo que está en la cuenta y no aquí se añade.
+     Lo que no se puede subir (por ejemplo, por el límite de la cuenta) se queda en este
+     dispositivo: nunca se pierde.                                                      */
+  const comprobar = (r) => { if (r.error && sinRed(r.error)) throw r.error; return r; };
+  const cola = {
+    leer: () => GR.leer("nubeBorrar", []),
+    poner(t, c, v) { GR.guardar("nubeBorrar", [...cola.leer().filter((x) => !(x.t === t && x.v === v)), { t, c, v }]); },
+    quitar(t, v) { GR.guardar("nubeBorrar", cola.leer().filter((x) => !(x.t === t && x.v === v))); },
+  };
+  async function borrarPendientes(c) {
+    for (const x of cola.leer()) { const r = comprobar(await c.from(x.t).delete().eq(x.c, x.v)); if (!r.error) cola.quitar(x.t, x.v); }
+  }
+  const enSilencio = (fn) => { silencioso = true; try { fn(); } finally { silencioso = false; } };
+  const mismaAlerta = (a, r) => { const n = alertaANube(a); return n.tipo === r.tipo && n.combustible_id === r.combustible_id && Math.abs(n.precio_objetivo - r.precio_objetivo) < 0.0005 &&
+    (n.tipo === "gasolinera" ? n.gasolinera_id === r.gasolinera_id : Math.abs(n.lat - r.lat) < 0.001 && Math.abs(n.lon - r.lon) < 0.001 && Number(n.radio_km) === Number(r.radio_km)); };
+
+  async function sincPerfil(c, uid, avisos) {
+    const { data: perf, error } = comprobar(await c.from("perfiles").select("nombre, preferencias, tipo_cuenta, actualizado_en").eq("id", uid).maybeSingle());
+    if (error || !perf) { avisos.push(mensaje(error || "Perfil no encontrado")); return; }
+    GR.guardar("tipoCuenta", perf.tipo_cuenta);
+    const local = GR.perfil.leer(), pref = perf.preferencias || {}, vacio = !Object.keys(pref).length;
+    if (GR.leer("nubePerfil", false) || vacio) {                      // cambios locales sin subir, o cuenta recién creada
+      await subirPerfil(c, uid, { ...local, nombre: local.nombre || perf.nombre });
+      if (!local.nombre && perf.nombre) enSilencio(() => GR.perfil.guardar({ ...local, nombre: perf.nombre }));
+    } else if (GR.leer("nubePerfilVisto", null) !== perf.actualizado_en) { // ha cambiado en otro dispositivo
+      enSilencio(() => {
+        GR.perfil.guardar({ ...local, nombre: perf.nombre || local.nombre, combustible: GR.combustible(pref.combustible).id, radio: Math.min(50, Math.max(2, Number(pref.radio) || local.radio)),
+          ubicacion: ["preguntar", "siempre", "nunca"].includes(pref.ubicacion) ? pref.ubicacion : local.ubicacion });
+        if (["claro", "oscuro"].includes(pref.tema) && pref.tema !== GR.temaActual()) GR.ponerTema(pref.tema);
+      });
+      GR.guardar("nubePerfilVisto", perf.actualizado_en);
+    }
+  }
+  async function subirPerfil(c, uid, p) {
+    const r = comprobar(await c.from("perfiles").update({ nombre: String(p.nombre || "").slice(0, 60), preferencias: { combustible: p.combustible, radio: p.radio, ubicacion: p.ubicacion, tema: GR.leer("tema", null) } })
+      .eq("id", uid).select("actualizado_en").maybeSingle());
+    if (r.error) throw r.error;
+    GR.guardar("nubePerfilVisto", r.data?.actualizado_en || null); GR.guardar("nubePerfil", false);
+  }
+
+  async function sincVehiculos(c, avisos) {
+    let { data: nube, error } = comprobar(await c.from("vehiculos").select("*"));
+    if (error) { avisos.push(mensaje(error)); return; }
+    const locales = GR.vehiculos.todos(), enNube = new Map(nube.map((v) => [v.id, v])), cambioId = new Map();
+    let hayPrincipal = nube.some((v) => v.principal);
+    const editado = GR.leer("nubeVehiculos", false);
+    for (const v of locales) {
+      const igual = !v.subido && nube.find((n) => { const x = vehiculoALocal(n); return x.marca === (v.marca || "") && x.modelo === (v.modelo || ""); });
+      if (igual) { cambioId.set(v.id, igual.id); continue; }
+      if (v.subido && enNube.has(v.id)) {                              // editado aquí sin conexión
+        if (editado) { const r = comprobar(await c.from("vehiculos").update(vehiculoANube(v)).eq("id", v.id)); if (!r.error) enNube.set(v.id, { ...enNube.get(v.id), ...vehiculoANube(v) }); }
+        continue;
+      }
+      if (v.subido || (hayPrincipal && !v.marca)) continue;            // borrado en otro sitio, o el vehículo de ejemplo
+      const fila = { ...vehiculoANube(v), id: v.id, principal: v.principal && !hayPrincipal };
+      const r = comprobar(await c.from("vehiculos").insert(fila));
+      if (r.error) avisos.push(mensaje(r.error)); else { enNube.set(v.id, fila); hayPrincipal = hayPrincipal || fila.principal; }
+    }
+    if (editado) await marcarPrincipal(c, locales.find((v) => v.principal)?.id, enNube);
+    GR.guardar("nubeVehiculos", false);
+    // sin esperas desde aquí: lo que la persona haya cambiado mientras tanto no se pisa
+    const ahora = GR.vehiculos.todos(), subidos = [...enNube.values()].map(vehiculoALocal);
+    const soloAqui = ahora.filter((v) => !v.subido && !cambioId.has(v.id) && !enNube.has(v.id) && v.marca);
+    let lista = [...subidos, ...soloAqui.map((v) => ({ ...v, principal: v.principal && !subidos.some((x) => x.principal) }))];
+    if (!lista.length) lista = ahora;
+    if (!lista.some((v) => v.principal)) lista[0].principal = true;
+    GR.vehiculos.guardar(lista);
+    if (cambioId.size) GR.repostajes.guardar(GR.repostajes.todos().map((r) => (cambioId.has(r.vehiculoId) ? { ...r, vehiculoId: cambioId.get(r.vehiculoId) } : r)));
+    const p = lista.find((v) => v.principal), combustible = GR.perfil.leer().combustible;
+    enSilencio(() => GR.perfil.guardar({ ...GR.perfil.leer(), marca: p.marca, modelo: p.modelo, anio: p.anio, consumo: p.consumo, deposito: p.deposito, vehiculo: GR.nombreCoche(p), combustible: editado ? combustible : p.combustible || combustible }));
+  }
+  async function marcarPrincipal(c, id, enNube) {
+    if (!id || !enNube.has(id) || enNube.get(id).principal) return;
+    comprobar(await c.from("vehiculos").update({ principal: false }).eq("principal", true)); // solo puede haber uno
+    comprobar(await c.from("vehiculos").update({ principal: true }).eq("id", id));
+    enNube.forEach((v, k) => enNube.set(k, { ...v, principal: k === id }));
+  }
+
+  async function sincFavoritos(c, avisos) {
+    const { data, error } = comprobar(await c.from("favoritos").select("gasolinera_id"));
+    if (error) { avisos.push(mensaje(error)); return; }
+    const enNube = new Set(data.map((f) => f.gasolinera_id));
+    for (const f of GR.favoritos.todos().filter((f) => !f.subido && !enNube.has(f.id))) {
+      const r = comprobar(await c.from("favoritos").insert({ gasolinera_id: f.id }));
+      if (!r.error || r.error.code === "23505") enNube.add(f.id); else avisos.push(mensaje(r.error));
+    }
+    const borrados = new Set(cola.leer().filter((x) => x.t === "favoritos").map((x) => x.v));
+    const fichas = await fichasGasolineras(c, [...enNube].filter((id) => !GR.favoritos.es(id)));
+    const actuales = GR.favoritos.todos().filter((f) => enNube.has(f.id) || !f.subido).map((f) => (enNube.has(f.id) ? { ...f, subido: true } : f));
+    fichas.forEach((e, id) => { if (!borrados.has(id) && !actuales.some((f) => f.id === id)) actuales.push({ ...e, añadido: Date.now(), subido: true }); });
+    GR.guardar("favoritos", actuales);
+  }
+
+  async function sincAlertas(c, avisos) {
+    const { data, error } = comprobar(await c.from("alertas").select("*").neq("estado", "cumplida"));
+    if (error) { avisos.push(mensaje(error)); return; }
+    const enNube = new Map(data.map((r) => [r.id, r])), nuevos = new Map();
+    for (const a of GR.alertas.todas().filter((a) => !a.nubeId)) {
+      const igual = data.find((r) => mismaAlerta(a, r) && ![...nuevos.values()].includes(r.id));
+      if (igual) { nuevos.set(a.id, igual.id); continue; }
+      const r = comprobar(await c.from("alertas").insert(alertaANube(a)).select("id").single());
+      if (r.error) avisos.push(mensaje(r.error)); else { nuevos.set(a.id, r.data.id); enNube.set(r.data.id, null); }
+    }
+    const fichas = await fichasGasolineras(c, [...new Set(data.filter((r) => r.gasolinera_id).map((r) => r.gasolinera_id))]);
+    const borradas = new Set(cola.leer().filter((x) => x.t === "alertas").map((x) => x.v));
+    const lista = GR.alertas.todas().map((a) => (nuevos.has(a.id) ? { ...a, nubeId: nuevos.get(a.id) } : a)).filter((a) => !a.nubeId || enNube.has(a.nubeId));
+    enNube.forEach((r, id) => {
+      if (!r || borradas.has(id)) return;
+      const local = lista.find((a) => a.nubeId === id), e = fichas.get(r.gasolinera_id);
+      if (local) local.objetivo = Number(r.precio_objetivo);
+      else lista.push({ ...alertaALocal(r), ...(e ? { nombre: `${e.rotulo} - ${e.municipio}`, lat: e.lat, lon: e.lon } : {}) });
+    });
+    GR.alertas.guardar(lista);
+  }
+
+  async function sincRepostajes(c, avisos) {
+    const { data, error } = comprobar(await c.from("repostajes").select("*").order("fecha", { ascending: false }).limit(1000));
+    if (error) { avisos.push(mensaje(error)); return; }
+    const enNube = new Map(data.map((r) => [r.id, r])), vehs = new Set(GR.vehiculos.todos().filter((v) => v.subido).map((v) => v.id));
+    for (const r of GR.repostajes.todos().filter((r) => !r.subido && !enNube.has(r.id))) {
+      let x = comprobar(await c.from("repostajes").insert(repostajeANube(r, vehs)));
+      if (x.error?.code === "23503") x = comprobar(await c.from("repostajes").insert({ ...repostajeANube(r, vehs), gasolinera_id: null })); // gasolinera que aún no está en la base
+      if (x.error) avisos.push(mensaje(x.error)); else enNube.set(r.id, null);
+    }
+    const fichas = await fichasGasolineras(c, [...new Set(data.map((r) => r.gasolinera_id).filter(Boolean))].slice(0, 200));
+    const borrados = new Set(cola.leer().filter((x) => x.t === "repostajes").map((x) => x.v));
+    const lista = GR.repostajes.todos().filter((r) => !r.subido || enNube.has(r.id) || data.length === 1000).map((r) => (enNube.has(r.id) ? { ...r, subido: true } : r));
+    enNube.forEach((r, id) => { if (r && !borrados.has(id) && !lista.some((x) => x.id === id)) { const e = fichas.get(r.gasolinera_id); lista.push({ ...repostajeALocal(r), nombre: e ? `${e.rotulo} - ${e.municipio}` : "" }); } });
+    GR.repostajes.guardar(lista.sort((a, b) => b.fecha - a.fecha));
+  }
+
+  async function sincOpiniones(c, avisos) {
+    for (const [gid, [o]] of Object.entries(GR.opiniones.todas())) {
+      if (!o || o.nube) continue;
+      const r = comprobar(await c.from("opiniones").insert({ gasolinera_id: gid, valoracion: o.nota, comentario: o.texto }));
+      if (r.error && r.error.code !== "23505") { avisos.push(mensaje(r.error)); continue; }
+      const t = GR.opiniones.todas(); if (t[gid]?.[0]) { t[gid][0].nube = true; GR.guardar("opiniones", t); }
+    }
+  }
+
+  function sincronizar() {
     if (!usuario) return Promise.resolve(null);
     if (sincronizando) return sincronizando;
     sincronizando = (async () => {
-      const c = await iniciar(); const uid = usuario.id;
-      const fusionar = opc.fusionar || GR.leer("nubeFusion", null) !== uid;
       const avisos = [];
-      silencioso = true;
       try {
-        // 1. Perfil y preferencias
-        const { data: perf } = await c.from("perfiles").select("nombre, preferencias, tipo_cuenta").eq("id", uid).maybeSingle();
-        const local = GR.perfil.leer();
-        const prefLocal = { combustible: local.combustible, radio: local.radio, ubicacion: local.ubicacion, tema: GR.leer("tema", null) };
-        if (perf) {
-          const prefNube = perf.preferencias || {};
-          const cambios = {};
-          if (!perf.nombre && local.nombre) cambios.nombre = local.nombre.slice(0, 60);
-          if (!Object.keys(prefNube).length) cambios.preferencias = prefLocal;
-          if (Object.keys(cambios).length) await c.from("perfiles").update(cambios).eq("id", uid);
-          const pref = Object.keys(prefNube).length ? prefNube : prefLocal;
-          GR.perfil.guardar({ ...local, nombre: perf.nombre || local.nombre, combustible: pref.combustible || local.combustible, radio: pref.radio || local.radio, ubicacion: pref.ubicacion || local.ubicacion });
-          if (pref.tema && pref.tema !== GR.temaActual()) GR.ponerTema(pref.tema);
-          GR.guardar("tipoCuenta", perf.tipo_cuenta);
-        }
-
-        // 2. Vehículo principal
-        const { data: veh } = await c.from("vehiculos").select("*").eq("principal", true).maybeSingle();
-        const pl = GR.perfil.leer();
-        if (veh) {
-          GR.perfil.guardar({ ...pl, marca: veh.marca, modelo: veh.modelo, anio: veh.anio || "", vehiculo: `${veh.marca} ${veh.modelo}`.trim(),
-            consumo: Number(veh.consumo_medio) || pl.consumo, deposito: Number(veh.deposito_litros) || pl.deposito, combustible: combLocal(veh.combustible_id) || pl.combustible });
-        } else if (fusionar) {
-          const r = await c.from("vehiculos").insert(vehiculoANube(pl, true));
-          if (r.error) avisos.push(mensaje(r.error));
-        }
-
-        // 3. Favoritos
-        const { data: favNube, error: eFav } = await c.from("favoritos").select("gasolinera_id, creado_en");
-        if (!eFav) {
-          const idsNube = new Set((favNube || []).map((f) => f.gasolinera_id));
-          const favLocal = GR.favoritos.todos();
-          const pendientes = new Set(GR.leer("nubePendientes", []));
-          // se suben: todo lo local la primera vez, y en cada sincronización los pendientes
-          for (const f of favLocal.filter((f) => !idsNube.has(f.id) && (fusionar || pendientes.has(f.id)))) {
-            const r = await c.from("favoritos").insert({ gasolinera_id: f.id });
-            if (!r.error || r.error.code === "23505") { idsNube.add(f.id); pendientes.delete(f.id); }
-            else if (r.error.code === "23503") pendientes.add(f.id);      // gasolinera aún no importada: se reintenta
-            else { avisos.push(mensaje(r.error)); pendientes.delete(f.id); }
-          }
-          const conocidos = new Map(favLocal.map((f) => [f.id, f]));
-          const faltan = [...idsNube].filter((id) => !conocidos.has(id));
-          const fichas = await fichasGasolineras(c, faltan);
-          const nueva = [...idsNube].map((id) => conocidos.get(id) || fichas.get(id)).filter(Boolean);
-          // los pendientes se conservan en este dispositivo hasta que se puedan subir
-          favLocal.forEach((f) => { if (!idsNube.has(f.id) && pendientes.has(f.id)) nueva.push(f); });
-          GR.guardar("favoritos", nueva);
-          GR.guardar("nubePendientes", [...pendientes]);
-        }
-
-        // 4. Alertas
-        const { data: alNube, error: eAl } = await c.from("alertas").select("*").neq("estado", "cumplida");
-        if (!eAl) {
-          let alLocal = GR.alertas.todas();
-          if (fusionar) {
-            for (const a of alLocal.filter((a) => !a.nubeId)) {
-              const r = await c.from("alertas").insert(alertaANube(a)).select("id").single();
-              if (r.error) avisos.push(mensaje(r.error)); else a.nubeId = r.data.id;
-            }
-          }
-          const enNube = new Map((alNube || []).map((r) => [r.id, r]));
-          alLocal.forEach((a) => { if (a.nubeId && !enNube.has(a.nubeId) && fusionar) enNube.set(a.nubeId, null); });
-          const resultado = [];
-          enNube.forEach((r, id) => { const loc = alLocal.find((a) => a.nubeId === id); resultado.push(loc ? { ...loc, objetivo: r ? Number(r.precio_objetivo) : loc.objetivo } : alertaALocal(r)); });
-          alLocal.filter((a) => !a.nubeId).forEach((a) => resultado.push(a));   // las que no se pudieron subir
-          GR.alertas.guardar(resultado.filter((a) => a));
-        }
-
-        // 5. Opiniones escritas en el navegador antes de tener cuenta
-        if (fusionar) {
-          const op = GR.opiniones.todas();
-          for (const [gid, lista] of Object.entries(op)) {
-            const o = lista[0]; if (!o || o.nube) continue;
-            const r = await c.from("opiniones").insert({ gasolinera_id: gid, valoracion: o.nota, comentario: o.texto });
-            if (!r.error || r.error.code === "23505") o.nube = true; else avisos.push(mensaje(r.error));
-          }
-          GR.guardar("opiniones", op);
-        }
-
-        GR.guardar("nubeFusion", uid);
+        const c = await iniciar(); if (!c || !usuario) return null;
+        const uid = usuario.id;
+        await borrarPendientes(c);
+        await sincPerfil(c, uid, avisos);
+        await sincVehiculos(c, avisos);
+        await sincFavoritos(c, avisos);
+        await sincAlertas(c, avisos);
+        await sincRepostajes(c, avisos);
+        await sincOpiniones(c, avisos);
         GR.guardar("nubeUltima", Date.now());
-        emitir("nubesincronizada", { avisos: [...new Set(avisos)] });
-        return { avisos };
+        const unicos = [...new Set(avisos)];
+        emitir("nubesincronizada", { avisos: unicos });
+        return { avisos: unicos };
       } catch (err) {
-        console.warn("LitroGo sincronizar:", err);
+        console.warn("LitroGo sincronizar:", err?.message || err);
         emitir("nubesincronizada", { avisos: [mensaje(err)], error: true });
         return { avisos: [mensaje(err)], error: true };
-      } finally {
-        silencioso = false;
-        sincronizando = null;
-      }
+      } finally { sincronizando = null; }
     })();
     return sincronizando;
   }
 
-  const vehiculoANube = (p, principal) => {
-    const [marca, ...resto] = String(p.marca || p.vehiculo || "Mi coche").trim().split(/\s+/);
-    return {
-      marca: (p.marca || marca || "Mi coche").slice(0, 40), modelo: (p.modelo || resto.join(" ") || "Sin modelo").slice(0, 60),
-      anio: p.anio ? Number(p.anio) : null, combustible_id: combNube(p.combustible || "g95"),
-      consumo_medio: p.consumo || null, deposito_litros: p.deposito || null, principal,
-    };
-  };
-
-  /* ---------- Guardar en la nube cada cambio (si hay sesión) ---------- */
-  function avisar(err, titulo = "Guardado solo en este dispositivo") { GR.toast(titulo, mensaje(err), "alerta", 7000); }
+  /* ---------- Guardar en la nube cada cambio (si hay sesión) ----------
+     Si falla, el dato sigue aquí sin la marca de subido y se sube en la próxima sincronización. */
+  const avisar = (err, titulo = "Guardado solo en este dispositivo") => GR.toast(titulo, mensaje(err), "alerta", 7000);
   async function enNube(fn) {
     if (!usuario || silencioso) return;
-    try { const c = await iniciar(); if (c) await fn(c); } catch (err) { avisar(err); }
+    try { if (sincronizando) await sincronizando; const c = await iniciar(); if (c && usuario) await fn(c); } catch (err) { avisar(err); }
+  }
+  const marcar = (almacen, id, cambios) => almacen.guardar(almacen.todos().map((x) => (x.id === id ? { ...x, ...cambios } : x)));
+  function borrarDeNube(tabla, columna, valor) {
+    if (!usuario || silencioso) return;
+    cola.poner(tabla, columna, valor);
+    enNube(async (c) => { const r = await c.from(tabla).delete().eq(columna, valor); if (r.error) avisar(r.error, "Se borrará de tu cuenta más tarde"); else cola.quitar(tabla, valor); });
   }
   function envolver() {
-    const f = GR.favoritos, al = GR.alertas, pf = GR.perfil, op = GR.opiniones;
+    const f = GR.favoritos, al = GR.alertas, pf = GR.perfil, ve = GR.vehiculos, re = GR.repostajes;
     const alternar = f.alternar, quitarF = f.quitar;
     f.alternar = (e) => {
       const on = alternar(e);
+      if (!on) { borrarDeNube("favoritos", "gasolinera_id", e.id); return on; }
+      cola.quitar("favoritos", e.id);
       enNube(async (c) => {
-        const r = on ? await c.from("favoritos").insert({ gasolinera_id: e.id }) : await c.from("favoritos").delete().eq("gasolinera_id", e.id);
-        if (r.error && r.error.code !== "23505") {
-          if (r.error.code === "23503") GR.guardar("nubePendientes", [...new Set([...GR.leer("nubePendientes", []), e.id])]);
-          avisar(r.error);
-        }
+        const r = await c.from("favoritos").insert({ gasolinera_id: e.id });
+        if (r.error && r.error.code !== "23505") return avisar(r.error);
+        GR.guardar("favoritos", f.todos().map((x) => (x.id === e.id ? { ...x, subido: true } : x)));
       });
       return on;
     };
-    f.quitar = (id) => { quitarF(id); enNube((c) => c.from("favoritos").delete().eq("gasolinera_id", id)); };
+    f.quitar = (id) => { quitarF(id); borrarDeNube("favoritos", "gasolinera_id", id); };
 
     const anadir = al.anadir, quitarA = al.quitar;
     al.anadir = (a) => {
       anadir(a);
       const local = al.todas()[0];
       enNube(async (c) => {
+        if (al.todas().find((y) => y.id === local.id)?.nubeId) return;
         const r = await c.from("alertas").insert(alertaANube(local)).select("id").single();
         if (r.error) return avisar(r.error);
-        const l = al.todas(); const x = l.find((y) => y.id === local.id); if (x) { x.nubeId = r.data.id; al.guardar(l); }
+        if (!al.todas().some((y) => y.id === local.id)) return borrarDeNube("alertas", "id", r.data.id); // la quitó mientras se subía
+        al.guardar(al.todas().map((y) => (y.id === local.id ? { ...y, nubeId: r.data.id } : y)));
       });
     };
-    al.quitar = (id) => {
-      const a = al.todas().find((x) => x.id === id);
-      quitarA(id);
-      if (a?.nubeId) enNube((c) => c.from("alertas").delete().eq("id", a.nubeId));
-    };
+    al.quitar = (id) => { const a = al.todas().find((x) => x.id === id); quitarA(id); if (a?.nubeId) borrarDeNube("alertas", "id", a.nubeId); };
 
     const guardarPerfil = pf.guardar;
     pf.guardar = (p) => {
       guardarPerfil(p);
-      enNube(async (c) => {
-        const pref = { combustible: p.combustible, radio: p.radio, ubicacion: p.ubicacion, tema: GR.leer("tema", null) };
-        const r1 = await c.from("perfiles").update({ nombre: String(p.nombre || "").slice(0, 60), preferencias: pref }).eq("id", usuario.id);
-        if (r1.error) return avisar(r1.error);
-        const { data: veh } = await c.from("vehiculos").select("id").eq("principal", true).maybeSingle();
-        const datosVeh = vehiculoANube(p, true);
-        const r2 = veh ? await c.from("vehiculos").update(datosVeh).eq("id", veh.id) : await c.from("vehiculos").insert(datosVeh);
-        if (r2.error) avisar(r2.error);
-      });
+      if (!usuario || silencioso) return;
+      GR.guardar("nubePerfil", true); GR.guardar("nubeVehiculos", true);
+      enNube(async (c) => { const avisos = []; await sincPerfil(c, usuario.id, avisos); await sincVehiculos(c, avisos); if (avisos.length) GR.toast("Guardado solo en este dispositivo", avisos[0], "alerta", 7000); });
+    };
+    const ponerTema = GR.ponerTema;
+    GR.ponerTema = (t, guardarlo = true) => {
+      ponerTema(t, guardarlo);
+      if (guardarlo && usuario && !silencioso) { GR.guardar("nubePerfil", true); enNube((c) => sincPerfil(c, usuario.id, [])); }
     };
 
-    const anadirOp = op.anadir;
-    op.anadir = (id, o) => {
-      anadirOp(id, o);
-      enNube(async (c) => {
-        const r = await c.from("opiniones").insert({ gasolinera_id: id, valoracion: o.nota, comentario: o.texto });
-        if (r.error && r.error.code === "23505") {
-          const r2 = await c.from("opiniones").update({ valoracion: o.nota, comentario: o.texto }).eq("gasolinera_id", id);
-          if (r2.error) avisar(r2.error);
-        } else if (r.error) avisar(r.error, "No se pudo publicar");
-        else { const t = op.todas(); if (t[id]?.[0]) { t[id][0].nube = true; GR.guardar("opiniones", t); } }
-        emitir("opinionpublicada", { gasolinera: id });
-      });
-    };
+    const anadirV = ve.anadir, quitarV = ve.quitar;
+    ve.anadir = (v) => { const x = anadirV(v); enNube(async (c) => { const avisos = []; await sincVehiculos(c, avisos); if (avisos.length) GR.toast("Guardado solo en este dispositivo", avisos[0], "alerta", 7000); }); return x; };
+    ve.quitar = (id) => { const v = ve.todos().find((x) => x.id === id); quitarV(id); if (v?.subido && !v.principal) borrarDeNube("vehiculos", "id", id); };
+
+    const anadirR = re.anadir, quitarR = re.quitar;
+    re.anadir = (r) => { const x = anadirR(r); enNube(async (c) => { const avisos = []; await sincRepostajes(c, avisos); if (avisos.length) GR.toast("Guardado solo en este dispositivo", avisos[0], "alerta", 7000); }); return x; };
+    re.quitar = (id) => { const r = re.todos().find((x) => x.id === id); quitarR(id); if (r?.subido) borrarDeNube("repostajes", "id", id); };
   }
+
+  /* ---------- Opiniones: publicar, borrar y reportar ---------- */
+  async function publicarOpinion(gasolinera, { nota, texto }) {
+    const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para publicar.");
+    let r = await c.from("opiniones").insert({ gasolinera_id: gasolinera, valoracion: nota, comentario: texto });
+    if (r.error?.code === "23505") r = await c.from("opiniones").update({ valoracion: nota, comentario: texto }).eq("gasolinera_id", gasolinera).eq("usuario_id", usuario.id);
+    if (r.error) throw new Error(r.error.code === "23503" ? "Esta gasolinera todavía no está en la base de datos. Inténtalo más tarde." : sinRed(r.error) ? "El servidor no responde. Tu opinión no se ha publicado; inténtalo más tarde." : mensaje(r.error));
+  }
+  async function borrarOpinion(id) {
+    const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta.");
+    const { error } = await c.from("opiniones").delete().eq("id", id); if (error) throw new Error(mensaje(error));
+  }
+  async function reportarOpinion(id, motivo) {
+    const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para reportar una opinión.");
+    const { error } = await c.from("reportes_opinion").insert({ opinion_id: id, motivo });
+    if (error) throw new Error(error.code === "23505" ? "Ya habías reportado esta opinión." : mensaje(error));
+  }
+
+  /* ---------- Notificaciones con la web cerrada (Web Push) ---------- */
+  const claveVapid = String(cfg.VAPID_PUBLIC_KEY || "");
+  const push = {
+    disponible: () => configurada && claveVapid.length > 60 && "serviceWorker" in navigator && "PushManager" in window,
+    async activa() { if (!push.disponible()) return false; const reg = await navigator.serviceWorker.getRegistration(); return !!(await reg?.pushManager.getSubscription()); },
+    async activar() {
+      if (!push.disponible()) throw new Error("Este navegador no admite avisos con la web cerrada.");
+      const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para recibir avisos con la web cerrada.");
+      const reg = await navigator.serviceWorker.ready;
+      const bytes = Uint8Array.from(atobSeguro(claveVapid), (x) => x.charCodeAt(0));
+      const s = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }));
+      const j = s.toJSON();
+      const { error } = await c.rpc("registrar_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+      if (error) { await s.unsubscribe(); throw new Error(mensaje(error)); }
+    },
+    async desactivar() {
+      if (!("serviceWorker" in navigator)) return;
+      const reg = await navigator.serviceWorker.getRegistration(), s = await reg?.pushManager?.getSubscription();
+      if (!s) return;
+      if (cliente && usuario) await cliente.from("suscripciones_push").delete().eq("endpoint", s.endpoint);
+      await s.unsubscribe();
+    },
+  };
 
   /* ---------- Opiniones públicas (con o sin cuenta) ---------- */
   async function opinionesDe(gasolinera) {
@@ -339,13 +478,16 @@
     const [l, v] = await Promise.all([c.rpc("opiniones_de", { p_gasolinera: gasolinera }), c.rpc("valoracion_de", { p_gasolinera: gasolinera })]);
     if (l.error) throw new Error(mensaje(l.error));
     const media = v.data && v.data[0] ? Number(v.data[0].media) || null : null;
-    return { lista: (l.data || []).map((o) => ({ nombre: o.autor, nota: o.valoracion, texto: o.comentario, fecha: Date.parse(o.creado_en), mia: o.es_mia })), media, total: v.data?.[0]?.total || 0 };
+    return { lista: (l.data || []).map((o) => ({ id: o.id, nombre: o.autor, nota: o.valoracion, texto: o.comentario, fecha: Date.parse(o.creado_en), mia: o.es_mia })), media, total: v.data?.[0]?.total || 0 };
   }
 
   envolver();
   GR.nube = {
     configurada, iniciar, usuario: () => usuario, registrar, entrar, salir, recuperar, nuevaContrasena,
-    sincronizar, exportar, borrarCuenta, opinionesDe, mensaje,
+    sincronizar, exportar, borrarCuenta, opinionesDe, publicarOpinion, borrarOpinion, reportarOpinion, push, mensaje,
   };
-  if (configurada) iniciar();
+  /* La librería de cuentas solo se descarga si hace falta: con una sesión guardada, al volver de un
+     enlace del correo o en las páginas que la usan. */
+  const haySesion = () => { try { return !!localStorage.getItem(SESION); } catch { return false; } };
+  if (configurada && (haySesion() || /access_token|type=recovery|error_description/.test(location.hash) || /[?&]code=/.test(location.search) || ["cuenta", "opiniones"].includes(document.body.dataset.pagina))) iniciar();
 })();

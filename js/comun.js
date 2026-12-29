@@ -5,16 +5,19 @@
    (la misma que alimenta el Geoportal de Gasolineras).
    ========================================================== */
 const GR = (() => {
-  const API = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/";
+  const C = LitroCalc; // cálculos puros (js/calculos.js)
+  const { COMBUSTIBLES, distanciaKm } = C;
 
-  /* Si el navegador bloqueara la petición directa (CORS), puedes poner aquí
-     la URL de tu propio proxy, p. ej. "https://mi-proxy.workers.dev/?url=".
-     Se usa solo como plan B si la petición directa falla. */
-  const PROXY = "";
+  /* Servicio oficial de precios: la dirección actual y, si falla, la antigua. */
+  const APIS = [
+    "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/",
+    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/",
+  ];
+  const API = APIS[0];
 
-  const CACHE_MINUTOS = 30;
-  /* Hasta esta antigüedad, el listado guardado se enseña al momento mientras se descarga el nuevo */
-  const CACHE_MAX_HORAS = 24;
+  const CACHE_MINUTOS = 30;      // el Ministerio actualiza cada media hora
+  const CACHE_RAPIDA_HORAS = 12; // hasta aquí se enseña lo guardado al momento mientras llega lo nuevo
+  const CACHE_MAX_HORAS = 72;    // y hasta aquí solo si el Ministerio no responde, avisando de la fecha
 
   /* Distancias por carretera.
      - Sin clave: se usa OSRM (OpenStreetMap), gratuito, mismas rutas en coche que un navegador GPS.
@@ -22,13 +25,6 @@ const GR = (() => {
        exactamente las de Google Maps. Pega aquí tu clave: "AIza...". */
   const GOOGLE_API_KEY = "";
 
-  const COMBUSTIBLES = [
-    { id: "g95", nombre: "Gasolina 95", campo: "Precio Gasolina 95 E5", idProducto: 1 },
-    { id: "g98", nombre: "Gasolina 98", campo: "Precio Gasolina 98 E5", idProducto: 3 },
-    { id: "diesel", nombre: "Diésel", campo: "Precio Gasoleo A", idProducto: 4 },
-    { id: "dieselp", nombre: "Diésel Premium", campo: "Precio Gasoleo Premium", idProducto: 5 },
-    { id: "glp", nombre: "GLP", campo: "Precio Gases licuados del petróleo", idProducto: 17 },
-  ];
   const combustible = (id) => COMBUSTIBLES.find((c) => c.id === id) || COMBUSTIBLES[0];
 
   /* ---------- Iconos SVG (sin emojis) ---------- */
@@ -71,15 +67,17 @@ const GR = (() => {
   const guardar = (k, v) => { try { localStorage.setItem("gr_" + k, JSON.stringify(v)); } catch {} };
 
   /* IndexedDB para la caché del listado completo (son varios MB) */
+  let conexion = null;
   const idb = {
     abrir() {
-      return new Promise((res, rej) => {
-        if (!("indexedDB" in window)) return rej("sin idb");
+      if (!conexion) conexion = new Promise((res, rej) => {
+        if (!("indexedDB" in window)) return rej(new Error("sin idb"));
         const r = indexedDB.open("gasoradar", 1);
         r.onupgradeneeded = () => r.result.createObjectStore("datos");
-        r.onsuccess = () => res(r.result);
+        r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); conexion = null; }; res(r.result); };
         r.onerror = () => rej(r.error);
-      });
+      }).catch((err) => { conexion = null; throw err; });
+      return conexion;
     },
     async get(k) {
       try {
@@ -90,127 +88,115 @@ const GR = (() => {
     async set(k, v) {
       try {
         const db = await this.abrir();
-        await new Promise((res) => { const t = db.transaction("datos", "readwrite"); t.objectStore("datos").put(v, k); t.oncomplete = res; t.onerror = res; });
+        await new Promise((res) => { const t = db.transaction("datos", "readwrite"); t.objectStore("datos").put(v, k); t.oncomplete = t.onerror = t.onabort = res; });
       } catch {}
+    },
+    /** Borra lo que ya no sirve: versiones antiguas de la caché e históricos de hace más de 45 días. */
+    async limpiar() {
+      try {
+        const db = await this.abrir(), limite = Date.now() - 45 * 86400000;
+        const st = db.transaction("datos", "readwrite").objectStore("datos");
+        st.getAllKeys().onsuccess = (ev) => ev.target.result.forEach((k) => {
+          const h = /^h2_(\d\d)-(\d\d)-(\d{4})_/.exec(k);
+          if (h ? Date.UTC(+h[3], h[2] - 1, +h[1]) < limite : !/^v2_/.test(k)) st.delete(k);
+        });
+      } catch {}
+    },
+    async borrarTodo() {
+      try { const db = await this.abrir(); await new Promise((res) => { const t = db.transaction("datos", "readwrite"); t.objectStore("datos").clear(); t.oncomplete = t.onerror = res; }); } catch {}
     },
   };
 
   /* ---------- Datos del Ministerio ---------- */
-  const num = (s) => { if (s === undefined || s === null || s === "") return null; const n = parseFloat(String(s).replace(",", ".")); return isFinite(n) ? n : null; };
-
-  function normalizar(e) {
-    const precios = {};
-    COMBUSTIBLES.forEach((c) => { const v = num(e[c.campo]); if (v) precios[c.id] = v; });
-    return {
-      id: e.IDEESS,
-      rotulo: (e["Rótulo"] || "Sin marca").trim(),
-      direccion: titulo(e["Dirección"] || ""),
-      localidad: titulo(e.Localidad || ""),
-      municipio: titulo(e.Municipio || ""),
-      idMunicipio: e.IDMunicipio,
-      provincia: titulo(e.Provincia || ""),
-      cp: e["C.P."],
-      horario: e.Horario || "",
-      tipoVenta: e["Tipo Venta"] || "",
-      margen: e.Margen || "",
-      remision: e["Remisión"] || "",
-      lat: num(e.Latitud),
-      lon: num(e["Longitud (WGS84)"]),
-      precios,
-    };
+  async function pedirJSON(url, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: c.signal, headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
   }
-  function titulo(s) { return s.toLowerCase().replace(/(^|[\s,.(/-])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase()); }
-
-  async function pedir(url) {
-    const intentos = [url];
-    if (PROXY) intentos.push(PROXY + encodeURIComponent(url));
-    let ultimoError;
-    for (const u of intentos) {
-      try {
-        const r = await fetch(u, { headers: { Accept: "application/json" } });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return await r.json();
-      } catch (err) { ultimoError = err; }
+  async function pedirMinisterio(ruta, leerRespuesta, ms) {
+    let ultimo;
+    for (const base of APIS) {
+      try { return leerRespuesta(await pedirJSON(base + ruta, ms)); } catch (err) { ultimo = err; }
     }
-    throw ultimoError;
+    throw ultimo;
   }
 
-  let memoria = null, refresco = null;
-  async function descargarEstaciones() {
-    const j = await pedir(API + "EstacionesTerrestres/");
-    const estaciones = (j.ListaEESSPrecio || []).map(normalizar).filter((e) => e.lat && e.lon);
-    memoria = { fecha: j.Fecha, guardado: Date.now(), estaciones };
-    idb.set("estaciones", memoria);
-    registrarPreciosFavoritos(memoria);
-    return memoria;
-  }
-  /** Devuelve { fecha, estaciones[] }.
-      - Listado guardado hace menos de 30 minutos: se usa tal cual.
-      - Guardado hace menos de 24 horas: se devuelve al momento (marcado "antiguo") y se
-        descarga el nuevo en segundo plano; al llegar se lanza el evento "datosactualizados".
-      - Si no hay nada guardado: se descarga (varios MB, tarda unos segundos).          */
-  async function cargarEstaciones(forzar = false) {
-    if (memoria && !forzar) return memoria;
-    if (!forzar) {
-      const c = await idb.get("estaciones");
-      const edad = c ? Date.now() - c.guardado : Infinity;
-      if (edad < CACHE_MINUTOS * 60000) { memoria = c; return c; }
-      if (edad < CACHE_MAX_HORAS * 3600000) {
-        memoria = { ...c, antiguo: true };
-        if (!refresco) refresco = descargarEstaciones()
-          .then((d) => window.dispatchEvent(new CustomEvent("datosactualizados", { detail: d })))
-          .catch((err) => console.warn("No se pudieron actualizar los precios:", err))
-          .finally(() => { refresco = null; });
-        return memoria;
-      }
+  /* ---------- Bloques de precios ----------
+     Un bloque es una provincia ("p28", 1 MB como mucho) o toda España ("todo", 12 MB). Cada
+     página pide solo las provincias que necesita; cada bloque se descarga una vez aunque lo
+     pidan varias partes a la vez, y se guarda en IndexedDB con su fecha.
+       - De hace menos de 30 minutos: se usa tal cual.
+       - De hace menos de 12 horas: se enseña al momento y se descarga el nuevo en segundo
+         plano; al llegar se lanza "datosactualizados".
+       - Si el Ministerio no responde: se usa el guardado de hasta 72 horas, marcado
+         "sinConexion" para que la página avise de que no son los precios de ahora.       */
+  const bloques = new Map(), descargas = new Map();
+  function descargarBloque(clave) {
+    if (!descargas.has(clave)) {
+      const todo = clave === "todo";
+      descargas.set(clave, pedirMinisterio("EstacionesTerrestres/" + (todo ? "" : "FiltroProvincia/" + clave.slice(1)), (j) => C.leerListado(j, todo ? 8000 : 5), todo ? 60000 : 25000)
+        .then((d) => {
+          const b = { ...d, guardado: Date.now() };
+          bloques.set(clave, b); idb.set("v2_" + clave, b); registrarPreciosFavoritos(b);
+          return b;
+        }).finally(() => descargas.delete(clave)));
     }
-    return descargarEstaciones();
+    return descargas.get(clave);
   }
-
-  /* Primera visita: mientras baja el listado completo de España, se piden solo las
-     provincias más cercanas al punto de búsqueda (descargas pequeñas y rápidas).
-     Cada provincia: [código, latitud y longitud aproximadas de su centro].          */
-  const PROVINCIAS = [
-    ["01", 42.83, -2.72], ["02", 38.83, -1.98], ["03", 38.48, -0.57], ["04", 37.20, -2.34], ["05", 40.57, -4.95], ["06", 38.71, -6.14],
-    ["07", 39.57, 2.91], ["08", 41.73, 1.98], ["09", 42.37, -3.59], ["10", 39.71, -6.16], ["11", 36.55, -5.76], ["12", 40.24, -0.15],
-    ["13", 38.93, -3.83], ["14", 37.99, -4.81], ["15", 43.13, -8.46], ["16", 39.90, -2.20], ["17", 42.13, 2.67], ["18", 37.31, -3.27],
-    ["19", 40.81, -2.63], ["20", 43.14, -2.19], ["21", 37.58, -6.83], ["22", 42.20, -0.07], ["23", 38.02, -3.44], ["24", 42.62, -5.84],
-    ["25", 42.04, 1.05], ["26", 42.27, -2.52], ["27", 43.01, -7.45], ["28", 40.50, -3.72], ["29", 36.81, -4.73], ["30", 38.00, -1.49],
-    ["31", 42.67, -1.65], ["32", 42.20, -7.59], ["33", 43.29, -5.99], ["34", 42.37, -4.54], ["35", 28.36, -14.55], ["36", 42.44, -8.46],
-    ["37", 40.80, -6.07], ["38", 28.31, -17.02], ["39", 43.20, -4.03], ["40", 41.17, -4.05], ["41", 37.44, -5.68], ["42", 41.62, -2.59],
-    ["43", 41.09, 0.82], ["44", 40.66, -0.82], ["45", 39.79, -4.15], ["46", 39.37, -0.80], ["47", 41.63, -4.85], ["48", 43.24, -2.85],
-    ["49", 41.73, -5.98], ["50", 41.62, -1.06], ["51", 35.89, -5.32], ["52", 35.29, -2.94],
-  ];
-  const zonas = new Map();
-  /** { fecha, estaciones[], parcial: true } con las gasolineras de las 3 provincias más cercanas. */
-  function estacionesZona(lat, lon, n = 3) {
-    const ids = PROVINCIAS.map(([id, a, b]) => [id, distanciaKm(lat, lon, a, b)]).sort((x, y) => x[1] - y[1]).slice(0, n).map((x) => x[0]);
-    const clave = ids.join("-");
-    if (!zonas.has(clave)) {
-      zonas.set(clave, Promise.all(ids.map((id) => pedir(`${API}EstacionesTerrestres/FiltroProvincia/${id}`)))
-        .then((js) => ({ fecha: js[0].Fecha, parcial: true, estaciones: js.flatMap((j) => (j.ListaEESSPrecio || []).map(normalizar)).filter((e) => e.lat && e.lon) }))
-        .catch((err) => { zonas.delete(clave); throw err; }));
+  async function bloque(clave) {
+    const b = bloques.get(clave) || (await idb.get("v2_" + clave));
+    const edad = b ? Date.now() - b.guardado : Infinity;
+    if (edad < CACHE_MINUTOS * 60000) { bloques.set(clave, b); return b; }
+    if (edad < CACHE_RAPIDA_HORAS * 3600000) {
+      if (!descargas.has(clave)) descargarBloque(clave)
+        .then(() => window.dispatchEvent(new CustomEvent("datosactualizados")))
+        .catch((err) => { console.warn("No se pudieron actualizar los precios:", err.message); avisarFecha({ ...b, sinConexion: true }); });
+      return { ...b, refrescando: true };
     }
-    return zonas.get(clave);
+    try { return await descargarBloque(clave); }
+    catch (err) {
+      if (b && Date.now() - b.instante < CACHE_MAX_HORAS * 3600000) return { ...b, sinConexion: true };
+      throw err;
+    }
   }
+  /* La fecha que se enseña es la del bloque más antiguo: nunca se presenta un precio como más nuevo de lo que es */
+  function unir(lista) {
+    const viejo = lista.reduce((a, b) => (b.instante < a.instante ? b : a));
+    const d = { fecha: viejo.fecha, instante: viejo.instante, estaciones: lista.length === 1 ? lista[0].estaciones : lista.flatMap((b) => b.estaciones),
+      refrescando: lista.some((b) => b.refrescando), sinConexion: lista.some((b) => b.sinConexion) };
+    avisarFecha(d);
+    return d;
+  }
+  const avisarFecha = (d) => window.dispatchEvent(new CustomEvent("datoscargados", { detail: { fecha: d.fecha, instante: d.instante, sinConexion: d.sinConexion } }));
 
-  /** Histórico oficial de un municipio para una fecha (dd-mm-aaaa). */
-  async function historicoMunicipio(fecha, idMunicipio) {
-    const clave = `hist_${fecha}_${idMunicipio}`;
+  /** Todas las gasolineras de España (12 MB). Solo para lo que de verdad lo necesita. */
+  const datos = async () => unir([await bloque("todo")]);
+  /** Las gasolineras de las provincias que tocan los puntos dados: [{ lat, lon, radio }]. */
+  async function datosPara(puntos) {
+    const ids = new Set(puntos.flatMap((p) => C.provinciasEn(p.lat, p.lon, p.radio || 1)));
+    if (!ids.size) throw new Error("FUERA_DE_ESPANA");
+    if (ids.size > 8) return datos();
+    return unir(await Promise.all([...ids].map((id) => bloque("p" + id))));
+  }
+  const datosZona = (lat, lon, radio) => datosPara([{ lat, lon, radio }]);
+
+  /** Precios oficiales de un municipio y un combustible en una fecha (dd-mm-aaaa): [{ id, precio }]. */
+  async function historicoMunicipio(fecha, idMunicipio, comb) {
+    const clave = `h2_${fecha}_${idMunicipio}_${comb}`;
     const c = await idb.get(clave);
     if (c) return c;
-    const j = await pedir(`${API}EstacionesTerrestresHist/FiltroMunicipio/${fecha}/${idMunicipio}`);
-    const lista = (j.ListaEESSPrecio || []).map(normalizar);
-    idb.set(clave, lista);
+    const lista = await pedirMinisterio(`EstacionesTerrestresHist/FiltroMunicipioProducto/${fecha}/${idMunicipio}/${combustible(comb).idProducto}`, (j) => {
+      if (!Array.isArray(j.ListaEESSPrecio) || j.ResultadoConsulta !== "OK") throw new Error("Histórico no disponible");
+      return j.ListaEESSPrecio.map((e) => ({ id: String(e.IDEESS), precio: C.num(e.PrecioProducto) })).filter((e) => e.precio > 0.2 && e.precio < 9.999);
+    }, 20000);
+    if (lista.length) idb.set(clave, lista);
     return lista;
   }
 
   /* ---------- Geografía ---------- */
-  function distanciaKm(a, b, c, d) {
-    const R = 6371, rad = Math.PI / 180;
-    const x = Math.sin(((c - a) * rad) / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(((d - b) * rad) / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(x));
-  }
   const urlMaps = (e, o) => `https://www.google.com/maps/dir/?api=1${o ? `&origin=${o.lat},${o.lon}` : ""}&destination=${e.lat},${e.lon}&travelmode=driving`;
 
   /* ---------- Distancia real por carretera ---------- */
@@ -219,12 +205,10 @@ const GR = (() => {
 
   async function osrm(o, dests) {
     const res = [];
-    for (let i = 0; i < dests.length; i += 80) {
-      const lote = dests.slice(i, i + 80);
+    for (let i = 0; i < dests.length; i += 90) {
+      const lote = dests.slice(i, i + 90);
       const coords = [`${o.lon},${o.lat}`, ...lote.map((e) => `${e.lon},${e.lat}`)].join(";");
-      const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`);
-      if (!r.ok) throw new Error("OSRM " + r.status);
-      const j = await r.json();
+      const j = await pedirJSON(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`, 12000);
       if (j.code !== "Ok") throw new Error("OSRM " + j.code);
       lote.forEach((e, k) => {
         const d = j.distances[0][k + 1], t = j.durations[0][k + 1];
@@ -276,19 +260,31 @@ const GR = (() => {
 
   async function direccionDe(lat, lon) {
     try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=es&lat=${lat}&lon=${lon}`);
-      const j = await r.json();
+      const j = await pedirJSON(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&accept-language=es&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`, 8000);
       const a = j.address || {};
       const calle = [a.road, a.house_number].filter(Boolean).join(" ");
-      return [calle, a.city || a.town || a.village || a.municipality].filter(Boolean).join(", ") || j.display_name;
+      return [calle, a.city || a.town || a.village || a.municipality].filter(Boolean).join(", ") || j.display_name || null;
     } catch { return null; }
   }
 
+  /* Buscador de direcciones. Nominatim (al pulsar Buscar) no permite usarse para autocompletar:
+     las sugerencias mientras se escribe, y el respaldo, son de Photon. Los dos usan OpenStreetMap. */
+  async function sugerirDirecciones(texto) {
+    const j = await pedirJSON("https://photon.komoot.io/api/?limit=8&bbox=-18.5,27,4.6,44.5&q=" + encodeURIComponent(texto), 7000);
+    const vistos = new Set();
+    return (j.features || []).filter((f) => f.properties.countrycode === "ES").map((f) => {
+      const p = f.properties, calle = p.street ? [p.street, p.housenumber].filter(Boolean).join(" ") : "";
+      const partes = [p.name || calle, p.name && calle !== p.name ? calle : "", p.city || p.county, p.postcode, p.state].filter(Boolean);
+      return { nombre: [...new Set(partes)].join(", "), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    }).filter((x) => x.nombre && !vistos.has(x.nombre) && vistos.add(x.nombre)).slice(0, 5);
+  }
   async function geocodificar(texto) {
-    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=es&accept-language=es&q=" + encodeURIComponent(texto);
-    const r = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!r.ok) throw new Error("geocodificación");
-    return (await r.json()).map((x) => ({ nombre: x.display_name, lat: +x.lat, lon: +x.lon }));
+    try {
+      const cp = /^\d{5}$/.test(texto) ? "postalcode=" : "q=";
+      const l = await pedirJSON(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=es&accept-language=es&${cp}${encodeURIComponent(texto)}`, 8000);
+      if (l.length) return l.map((x) => ({ nombre: x.display_name, lat: +x.lat, lon: +x.lon }));
+    } catch (err) { console.warn("Nominatim:", err.message); }
+    return sugerirDirecciones(texto);
   }
 
   /* ---------- Ubicación del usuario ----------
@@ -344,8 +340,9 @@ const GR = (() => {
       };
       peticiones++;
       navigator.geolocation.getCurrentPosition(ok, ko, { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60000 });
-      // mientras se muestra la pregunta del navegador no hay límite propio
       if (estadoPermiso === "granted") { afinar(); tMax = setTimeout(() => acabar(errorUbicacion(3)), 7000); }
+      // con la pregunta del navegador en pantalla hay margen para contestar, pero no se espera para siempre
+      else tMax = setTimeout(() => acabar(errorUbicacion(3)), 30000);
     });
   }
 
@@ -353,14 +350,6 @@ const GR = (() => {
      vez (cada uno con un límite de 3,5 s) y se usa el primero que conteste bien. El
      resultado se recuerda 30 minutos.                                                  */
   const VIDA_IP = 30 * 60000;
-  async function pedirJSON(url, ms) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
-    try {
-      const r = await fetch(url, { signal: c.signal });
-      if (!r.ok) throw new Error(url + " " + r.status);
-      return await r.json();
-    } finally { clearTimeout(t); }
-  }
   let promesaIP = null;
   function ubicacionPorIP() {
     const previa = leer("posicionIP", null);
@@ -405,7 +394,13 @@ const GR = (() => {
       const est = await navigator.permissions?.query({ name: "geolocation" });
       if (est) estado = est.state;
     } catch {}
-    if (estado === "denied") throw errorUbicacion(1);
+    // Con la ubicación bloqueada, la aproximada por internet solo se usa si la persona la ha pedido
+    const siBloqueada = async (e) => {
+      const ip = forzar || leer("prefUbicacion", null) === "si" ? await ubicacionPorIP() : null;
+      if (ip) return { ...ip, bloqueada: true };
+      throw e;
+    };
+    if (estado === "denied") return siBloqueada(errorUbicacion(1));
     const concedido = estado === "granted";
     const falloReciente = concedido && Date.now() - leer("falloUbicacion", 0) < VIDA_FALLO;
 
@@ -430,7 +425,7 @@ const GR = (() => {
       async (e) => {
         clearTimeout(tIP);
         console.warn("Ubicación:", e.message);
-        if (e.code === 1) throw e;
+        if (e.code === 1) return siBloqueada(e);
         guardar("falloUbicacion", Date.now());
         const ip = await pedirIP();
         if (ip) return ip;
@@ -475,6 +470,12 @@ const GR = (() => {
     [/MEROIL/, "meroil.es"],
     [/GASEXPRESS|GAS EXPRESS/, "gasexpress.es"],
     [/PETROCAT/, "petrocat.cat"],
+    [/\bQ8\b/, "q8.es"],
+    [/ESCLATOIL/, "bonpreuesclat.cat"],
+    [/\bENI\b/, "eni.com"],
+    [/TAMOIL/, "tamoil.com"],
+    [/NATURGY/, "naturgy.es"],
+    [/BEROIL/, "beroil.es"],
   ];
   function dominioMarca(rotulo) {
     const t = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -485,12 +486,14 @@ const GR = (() => {
     const ini = esc(iniciales(rotulo || ""));
     const d = dominioMarca(rotulo);
     if (!d) return `<span class="inicial ${clase}">${ini}</span>`;
-    return `<span class="inicial con-logo ${clase}" data-ini="${ini}" title="${esc(rotulo)}"><img src="https://www.google.com/s2/favicons?domain=${d}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer" onload="GR.revisarLogo(this)" onerror="GR.sinLogo(this)"></span>`;
+    return `<span class="inicial con-logo ${clase}" data-ini="${ini}" title="${esc(rotulo)}"><img src="https://www.google.com/s2/favicons?domain=${d}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer" data-logo></span>`;
   }
-  function sinLogo(img) { const s = img.parentElement; if (!s) return; s.classList.remove("con-logo"); s.textContent = s.dataset.ini; }
-  function revisarLogo(img) { if (img.naturalWidth < 24) sinLogo(img); } // el icono genérico de "sin logo" mide 16 px
+  function sinLogo(img) { const sp = img.parentElement; if (!sp) return; sp.classList.remove("con-logo"); sp.textContent = sp.dataset.ini; }
+  // "load" y "error" de las imágenes no suben por el documento, pero sí se pueden capturar
+  document.addEventListener("load", (ev) => { const t = ev.target; if (t.matches?.("img[data-logo]") && t.naturalWidth < 24) sinLogo(t); }, true); // el icono genérico mide 16 px
+  document.addEventListener("error", (ev) => { if (ev.target.matches?.("img[data-logo]")) sinLogo(ev.target); }, true);
 
-  const hoyClave = () => new Date().toISOString().slice(0, 10);
+  const hoyClave = () => C.claveDia();
 
   /* ---------- Favoritos ---------- */
   const favoritos = {
@@ -499,7 +502,7 @@ const GR = (() => {
     alternar(e) {
       let l = favoritos.todos();
       if (l.some((f) => f.id === e.id)) { l = l.filter((f) => f.id !== e.id); guardar("favoritos", l); return false; }
-      l.unshift({ id: e.id, rotulo: e.rotulo, direccion: e.direccion, municipio: e.municipio, idMunicipio: e.idMunicipio, lat: e.lat, lon: e.lon, precios: e.precios, añadido: Date.now() });
+      l.unshift({ ...resumenEstacion(e), añadido: Date.now() });
       guardar("favoritos", l);
       registrarPrecio(e);
       return true;
@@ -512,12 +515,14 @@ const GR = (() => {
     const h = leer("historial", {});
     h[e.id] = h[e.id] || {};
     h[e.id][hoyClave()] = e.precios;
+    const dias = Object.keys(h[e.id]).sort();
+    dias.slice(0, Math.max(0, dias.length - 60)).forEach((d) => delete h[e.id][d]); // dos meses como mucho
     guardar("historial", h);
   }
-  function registrarPreciosFavoritos(datos) {
+  function registrarPreciosFavoritos(d) {
+    if (C.claveDia(new Date(d.instante)) !== hoyClave()) return;
     const ids = new Set(favoritos.todos().map((f) => f.id));
-    if (!ids.size) return;
-    datos.estaciones.forEach((e) => ids.has(e.id) && registrarPrecio(e));
+    if (ids.size) d.estaciones.forEach((e) => ids.has(e.id) && registrarPrecio(e));
   }
 
   /* ---------- Alertas ---------- */
@@ -529,38 +534,55 @@ const GR = (() => {
   };
 
   /** Evalúa una alerta contra los datos actuales y devuelve la mejor coincidencia (o null). */
-  function evaluarAlerta(a, datos) {
-    let candidatas;
-    if (a.tipo === "estacion") candidatas = datos.estaciones.filter((e) => e.id === a.estacionId);
-    else candidatas = datos.estaciones.filter((e) => distanciaKm(a.lat, a.lon, e.lat, e.lon) <= a.radio);
+  function evaluarAlerta(a, d) {
+    const candidatas = a.tipo === "estacion" ? d.estaciones.filter((e) => e.id === a.estacionId)
+      : d.estaciones.filter((e) => e.tipoVenta !== "R" && distanciaKm(a.lat, a.lon, e.lat, e.lon) <= a.radio);
     let mejor = null;
     candidatas.forEach((e) => { const p = e.precios[a.combustible]; if (p && (!mejor || p < mejor.precio)) mejor = { estacion: e, precio: p }; });
     return mejor ? { ...mejor, cumple: mejor.precio <= a.objetivo } : null;
   }
-
-  async function comprobarAlertas(datos) {
-    const l = alertas.todas();
-    if (!l.length) return;
-    let cambio = false;
-    l.forEach((a) => {
-      const r = evaluarAlerta(a, datos);
-      a.ultimoPrecio = r ? r.precio : null;
-      if (r && r.cumple && a.ultimoAviso !== hoyClave()) {
-        a.ultimoAviso = hoyClave(); cambio = true;
-        const msg = `${combustible(a.combustible).nombre} a ${fmtPrecio(r.precio)} €/L en ${r.estacion.rotulo} (${r.estacion.municipio}). Tu objetivo: ${fmtPrecio(a.objetivo)} €/L.`;
-        toast("Bajada de precio", msg, "alerta", 9000);
-        try { if ("Notification" in window && Notification.permission === "granted") new Notification("LitroGo: bajada de precio", { body: msg }); } catch {}
-      }
-    });
+  /** Descarga solo las provincias que hacen falta para las alertas dadas. */
+  function datosAlertas(l) {
+    const conocidas = new Map(estacionesConocidas().map((e) => [e.id, e]));
+    const puntos = l.map((a) => (a.lat != null ? { lat: a.lat, lon: a.lon, radio: a.radio } : conocidas.get(a.estacionId)));
+    return puntos.every((p) => p?.lat != null) ? datosPara(puntos.map((p) => ({ lat: p.lat, lon: p.lon, radio: p.radio }))) : datos();
+  }
+  /** Comprueba todas las alertas y avisa de las nuevas. Con precios de más de 24 h no se avisa. */
+  async function comprobarAlertas() {
+    if (!alertas.todas().length) return 0;
+    const d = await datosAlertas(alertas.todas());
+    if (C.antiguedad(d.instante).estado === "antiguo") return 0;
+    const l = alertas.todas(); // se vuelve a leer: puede haber cambiado durante la descarga
+    let avisos = 0;
+    for (const a of l) {
+      const r = evaluarAlerta(a, d);
+      if (!r) continue;
+      if (!r.cumple) { a.avisadoPrecio = null; continue; } // se rearma para la próxima bajada
+      if (!C.debeAvisar(a, r.precio)) continue;
+      a.avisadaEn = Date.now(); a.avisadoPrecio = r.precio; avisos++;
+      const msg = `${combustible(a.combustible).nombre} a ${fmtPrecio(r.precio)} €/L en ${r.estacion.rotulo} (${r.estacion.municipio}). Tu objetivo: ${fmtPrecio(a.objetivo)} €/L.`;
+      toast("Bajada de precio", msg, "alerta", 9000);
+      notificar("LitroGo: bajada de precio", msg, "alerta-" + a.id);
+    }
     alertas.guardar(l);
-    return cambio;
+    return avisos;
+  }
+  /* En Android las notificaciones solo funcionan a través del service worker */
+  async function notificar(titulo, texto, etiqueta) {
+    try {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const op = { body: texto, tag: etiqueta, icon: "img/icono-192.png", data: { url: "alertas.html" } };
+      if (reg) await reg.showNotification(titulo, op); else new Notification(titulo, op);
+    } catch (err) { console.warn("Notificación:", err.message); }
   }
 
   /* ---------- Opiniones ---------- */
   const opiniones = {
     todas: () => leer("opiniones", {}),
     de: (id) => opiniones.todas()[id] || [],
-    anadir(id, o) { const t = opiniones.todas(); t[id] = [{ ...o, fecha: Date.now() }, ...(t[id] || [])]; guardar("opiniones", t); },
+    anadir(id, o) { const t = opiniones.todas(); t[id] = [{ ...o, fecha: Date.now() }]; guardar("opiniones", t); }, // una por gasolinera, como en la cuenta
+    quitar(id) { const t = opiniones.todas(); delete t[id]; guardar("opiniones", t); },
     media(id) { const l = opiniones.de(id); return l.length ? l.reduce((s, o) => s + o.nota, 0) / l.length : null; },
   };
 
@@ -569,7 +591,7 @@ const GR = (() => {
     let c = document.querySelector(".toasts");
     if (!c) { c = document.createElement("div"); c.className = "toasts"; document.body.appendChild(c); }
     const t = document.createElement("div");
-    t.className = "toast " + tipo;
+    t.className = "toast " + tipo; t.setAttribute("role", tipo === "error" ? "alert" : "status");
     t.innerHTML = `<b>${esc(titulo)}</b>${esc(texto)}`;
     c.appendChild(t);
     setTimeout(() => { t.style.transition = "0.3s"; t.style.opacity = "0"; setTimeout(() => t.remove(), 300); }, ms);
@@ -581,25 +603,6 @@ const GR = (() => {
     return h + "</span>";
   }
 
-  /* ---------- Carga compartida de datos para cualquier página ---------- */
-  let promesaDatos = null;
-  function datos() {
-    if (!promesaDatos) {
-      promesaDatos = cargarEstaciones().then((d) => {
-        window.dispatchEvent(new CustomEvent("datoscargados", { detail: d }));
-        if (!d.antiguo) comprobarAlertas(d); // con precios de ayer no se avisa: se espera a los nuevos
-        return d;
-      }).catch((err) => { promesaDatos = null; throw err; });
-    }
-    return promesaDatos;
-  }
-  /* Llegan los precios nuevos que se estaban descargando en segundo plano */
-  window.addEventListener("datosactualizados", (ev) => {
-    promesaDatos = Promise.resolve(ev.detail);
-    window.dispatchEvent(new CustomEvent("datoscargados", { detail: ev.detail }));
-    comprobarAlertas(ev.detail);
-  });
-
   /* Gasolineras más cercanas a la persona (por su ubicación o su última búsqueda),
      para los desplegables de opiniones, historial y alertas.                     */
   let cercanas = [], promCercanas = null;
@@ -609,7 +612,7 @@ const GR = (() => {
       if (leer("prefUbicacion", null) !== "no") { try { o = await pedirUbicacion(); } catch {} }
       o = o || leer("ultimoOrigen", null);
       if (!o) return [];
-      const d = await datos();
+      const d = await datosZona(o.lat, o.lon, 25);
       cercanas = d.estaciones
         .map((e) => ({ ...resumenEstacion(e), km: distanciaKm(o.lat, o.lon, e.lat, e.lon) }))
         .sort((a, b) => a.km - b.km).slice(0, n);
@@ -758,7 +761,7 @@ const GR = (() => {
   }
 
   const opcionesComb = (sel) => COMBUSTIBLES.map((c) => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${c.nombre}</option>`).join("");
-  const resumenEstacion = ({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios, horario }) => ({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios, horario });
+  const resumenEstacion = ({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios, horario, tipoVenta }) => ({ id, rotulo, direccion, municipio, idMunicipio, lat, lon, precios, horario, tipoVenta });
 
   /* ---------- Comparador: hasta 4 gasolineras ---------- */
   const comparar = {
@@ -774,7 +777,7 @@ const GR = (() => {
     quitar(id) { guardar("comparar", comparar.todas().filter((x) => x.id !== id)); },
   };
 
-  /* ---------- Perfil del usuario (en este dispositivo hasta la Fase 4) ---------- */
+  /* ---------- Perfil del usuario: sus datos de vehículo son los del vehículo principal ---------- */
   const PERFIL_BASE = { nombre: "", marca: "", modelo: "", anio: "", vehiculo: "Mi coche", combustible: "g95", consumo: 6.5, deposito: 50, radio: 10, ubicacion: "preguntar" };
   const perfil = {
     leer: () => ({ ...PERFIL_BASE, ...leer("perfil", {}), combustible: leer("combustible", PERFIL_BASE.combustible), radio: leer("radio", PERFIL_BASE.radio) }),
@@ -785,7 +788,40 @@ const GR = (() => {
       else if (p.ubicacion === "nunca") guardar("prefUbicacion", "no");
       else { try { localStorage.removeItem("gr_prefUbicacion"); } catch {} }
       if (p.nombre) guardar("nombre", p.nombre);
+      vehiculos.guardar(vehiculos.todos().map((v) => (v.principal ? { ...v, ...Object.fromEntries(CAMPOS_COCHE.map((k) => [k, p[k]])) } : v)));
     },
+  };
+
+  /* ---------- Garaje: el vehículo principal es el del perfil; los demás se guardan aparte ---------- */
+  const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
+  const CAMPOS_COCHE = ["marca", "modelo", "anio", "combustible", "consumo", "deposito"];
+  const nombreCoche = (v) => `${v.marca || ""} ${v.modelo || ""}`.trim() || "Mi coche";
+  const vehiculos = {
+    todos() {
+      const l = leer("vehiculos", []);
+      if (l.some((v) => v.principal)) return l;
+      const p = perfil.leer(); // primera vez: el vehículo del perfil pasa a ser el principal del garaje
+      const nuevo = [{ id: nuevoId(), ...Object.fromEntries(CAMPOS_COCHE.map((k) => [k, p[k]])), principal: true }, ...l];
+      guardar("vehiculos", nuevo);
+      return nuevo;
+    },
+    guardar: (l) => guardar("vehiculos", l),
+    principal: () => vehiculos.todos().find((v) => v.principal),
+    anadir(v) { const x = { ...v, id: nuevoId(), principal: false }; vehiculos.guardar([...vehiculos.todos(), x]); return x; },
+    quitar(id) { vehiculos.guardar(vehiculos.todos().filter((v) => v.id !== id || v.principal)); },
+    usar(id) {
+      const l = vehiculos.todos(), v = l.find((x) => x.id === id); if (!v || v.principal) return;
+      vehiculos.guardar(l.map((x) => ({ ...x, principal: x.id === id })));
+      perfil.guardar({ ...perfil.leer(), ...Object.fromEntries(CAMPOS_COCHE.map((k) => [k, v[k]])), vehiculo: nombreCoche(v) });
+    },
+  };
+
+  /* ---------- Repostajes ---------- */
+  const repostajes = {
+    todos: () => leer("repostajes", []),
+    guardar: (l) => guardar("repostajes", l),
+    anadir(r) { const x = { ...r, id: nuevoId() }; repostajes.guardar([x, ...repostajes.todos()].sort((a, b) => b.fecha - a.fecha)); return x; },
+    quitar(id) { repostajes.guardar(repostajes.todos().filter((r) => r.id !== id)); },
   };
 
   /* ---------- Tema claro / oscuro ---------- */
@@ -809,10 +845,12 @@ const GR = (() => {
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciarTema); else iniciarTema();
 
+  setTimeout(() => idb.limpiar(), 4000);
+
   return {
-    temaActual, ponerTema, colorTema, datos, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb, comparar, perfil, resumenEstacion,
-    API, COMBUSTIBLES, combustible, icono, leer, guardar, cargarEstaciones, estacionesZona, historicoMunicipio,
-    distanciaKm, urlMaps, geocodificar, distanciasCarretera, fuenteDistancias, direccionDe, pedirUbicacion, fmtPrecio, fmtEuros, fmtKm, esc, iniciales, logoHTML, sinLogo, revisarLogo,
-    favoritos, alertas, evaluarAlerta, comprobarAlertas, opiniones, toast, estrellasHTML, registrarPrecio, hoyClave,
+    calc: C, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
+    comparar, perfil, vehiculos, nombreCoche, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
+    API, COMBUSTIBLES, combustible, icono, leer, guardar, historicoMunicipio, distanciaKm, urlMaps, geocodificar, sugerirDirecciones, distanciasCarretera, fuenteDistancias, direccionDe,
+    pedirUbicacion, fmtPrecio, fmtEuros, fmtKm, esc, iniciales, logoHTML, favoritos, alertas, evaluarAlerta, comprobarAlertas, opiniones, toast, estrellasHTML, registrarPrecio, hoyClave,
   };
 })();
