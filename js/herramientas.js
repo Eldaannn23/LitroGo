@@ -962,11 +962,11 @@
     });
     $("#p-exportar").addEventListener("click", () => {
       const datosUsuario = {};
-      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("gr_")) datosUsuario[k.slice(3)] = JSON.parse(localStorage.getItem(k)); } } catch {}
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("gr_") && k !== "gr_nubeApartado") datosUsuario[k.slice(3)] = JSON.parse(localStorage.getItem(k)); } } catch {}
       descargarJSON("litrogo-mis-datos.json", { app: "LitroGo", exportado: new Date().toISOString(), datos: datosUsuario });
     });
     $("#p-borrar").addEventListener("click", async () => {
-      const conSesion = !!GR.nube?.usuario();
+      const conSesion = !!(GR.nube?.usuario() || GR.nube?.haySesion());
       if (!confirm(`Se borrarán de este dispositivo tus favoritos, alertas, repostajes, vehículos, opiniones y preferencias.${conSesion ? " También se cerrará la sesión; lo que ya esté en tu cuenta se conserva." : ""} No se puede deshacer. ¿Continuar?`)) return;
       if (conSesion) await GR.nube.salir({ forzar: true }).catch(() => {}); // ya lo ha confirmado: sin esto, algo sin subir dejaba la sesión y los avisos activos
       try { Object.keys(localStorage).filter((k) => k.startsWith("gr_") || k === "litrogo-sesion").forEach((k) => localStorage.removeItem(k)); } catch {}

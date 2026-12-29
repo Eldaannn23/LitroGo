@@ -63,3 +63,24 @@ test("límites de cuenta con peticiones simultáneas", { skip }, async () => {
   const r = await Promise.allSettled(Array.from({ length: 18 }, (_, i) => c[i % 6].user(u, "insert into favoritos (gasolinera_id) values ($1)", [String(i + 1)])));
   assert.equal(r.filter((x) => x.status === "fulfilled").length, 10); for (const x of r) if (x.reason) assert.match(x.reason.message, /LIMITE_PLAN/);
 });
+const conexiones = async (b, n) => Promise.all(Array.from({ length: n }, () => b.otra()));
+test("tope de repostajes con peticiones simultáneas (antes se podía saltar)", { skip }, async () => {
+  for (const auditoria of [false, true]) {
+    const b = await crearBase({ auditoria }), c = await conexiones(b, 8), u = await b.usuario("r@prueba.test");
+    await b.admin("alter table repostajes disable trigger user"); await b.admin("insert into repostajes (usuario_id, combustible_id, litros, precio_litro, importe_total) select $1, 'g95', 10, 1.5, 15 from generate_series(1, 4999)", [u]); await b.admin("alter table repostajes enable trigger user");
+    // todas abren la transacción e insertan antes de que ninguna confirme
+    const r = await Promise.allSettled(c.map((x) => x.pg.transaction(async (tx) => { await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [u]); await tx.exec("set local role authenticated"); await tx.query("insert into repostajes (combustible_id, litros, precio_litro, importe_total) values ('g95', 10, 1.5, 15)"); await new Promise((ok) => setTimeout(ok, 150)); })));
+    const n = (await b.admin("select count(*)::int n from repostajes")).rows[0].n; if (auditoria) { assert.equal(n, 5000); assert.equal(r.filter((x) => x.status === "fulfilled").length, 1); } else assert.ok(n > 5000, "así fallaba antes");
+  }
+});
+test("tres reportes simultáneos ocultan la opinión (antes podía seguir publicada)", { skip }, async () => {
+  for (const auditoria of [false, true]) {
+    const b = await crearBase({ auditoria }), c = await conexiones(b, 3), autor = await b.usuario("autor@prueba.test"); await b.importar(lista(2, 1.5));
+    const o = (await b.user(autor, "insert into opiniones (gasolinera_id, valoracion, comentario) values ('1', 1, 'un comentario cualquiera') returning id")).rows[0].id, quien = []; for (let i = 0; i < 3; i++) quien.push(await b.usuario(`q${i}@prueba.test`));
+    await Promise.all(c.map((x, i) => x.pg.transaction(async (tx) => { await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [quien[i]]); await tx.exec("set local role authenticated"); await tx.query("insert into reportes_opinion (opinion_id, motivo) values ($1, 'spam')", [o]); await new Promise((ok) => setTimeout(ok, 200)); })));
+    assert.equal((await b.admin("select estado from opiniones")).rows[0].estado, auditoria ? "pendiente" : "publicada", auditoria ? "" : "así fallaba antes");
+  }
+});
+test("el turno de avisos lo coge una sola de muchas ejecuciones simultáneas", { skip }, async () => {
+  const b = await crearBase(), c = await conexiones(b, 8), r = await Promise.all(c.map((x) => x.servidor("select tomar_turno('avisos', 60) t"))); assert.equal(r.filter((x) => x.rows[0].t).length, 1);
+});

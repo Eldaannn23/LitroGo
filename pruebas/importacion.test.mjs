@@ -65,7 +65,9 @@ test("fechas: vacía, futura, de hace más de un día o anterior a lo publicado"
 test("descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente", async () => {
   const id = await abrir(); await cargar(id, 1); await x.servidor("select descartar_importacion($1)", [id]); await falla(cargar(id, 2), /DESCONOCIDA/, "ya descartada");
   await x.admin("update importaciones_en_curso set creado_en = now() - interval '2 hours'"); const otra = await abrir();
-  assert.deepEqual((await x.admin("select id from importaciones_en_curso")).rows, [{ id: otra }], "se limpian los restos"); await x.servidor("select descartar_importacion($1)", [otra]);
+  assert.deepEqual((await x.admin("select id from importaciones_en_curso")).rows, [{ id: otra }], "se limpian los restos");
+  // y quedan apuntados en el registro; se quitan de aquí para que las demás pruebas partan de lo mismo
+  assert.ok((await x.admin("delete from importaciones where error like 'ABANDONADA: %' returning id")).rows.length > 0); await x.servidor("select descartar_importacion($1)", [otra]);
 });
 test("los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos", async () => {
   const y = await crearBase(); const vieja = await y.preparar(lista(6, 1.4), "now() - interval '30 minutes'", 2), nueva = await y.preparar(lista(6, 1.3).toReversed(), "now()", 4);

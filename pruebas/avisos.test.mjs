@@ -9,9 +9,9 @@ import { crearBase } from "./ayuda/base.mjs";
 import { crearServidor } from "./ayuda/servidor.mjs";
 import { arrancarFuncion, cruda, lista } from "./ayuda/funcion.mjs";
 
-let base, sb, fn, falso, carpeta, enviados = [], codigos = {};
+let base, sb, fn, falso, carpeta, enviados = [], codigos = {}, demora = 0;
 before(async () => {
-  falso = createServer(async (q, r) => { let t = ""; for await (const x of q) t += x; const e = JSON.parse(t); enviados.push(e); r.writeHead(codigos[e.endpoint] || 201); r.end(); });
+  falso = createServer(async (q, r) => { let t = ""; for await (const x of q) t += x; const e = JSON.parse(t); enviados.push(e); if (demora) await new Promise((ok) => setTimeout(ok, demora)); r.writeHead(codigos[e.endpoint] || 201); r.end(); });
   await new Promise((ok) => falso.listen(0, "127.0.0.1", ok));
   carpeta = mkdtempSync(join(tmpdir(), "litrogo-")); const mapa = join(carpeta, "mapa.json");
   writeFileSync(mapa, JSON.stringify({ imports: { "npm:web-push@3.6.7": new URL("./ayuda/push-falso.mjs", import.meta.url).href } }));
@@ -44,4 +44,11 @@ test("muchas alertas sin dispositivo no tapan las que sí hay que avisar", async
   await base.admin("insert into auth.users (email) select 'm' || i || '@prueba.test' from generate_series(1, 1200) i");
   await base.admin("insert into alertas (usuario_id, tipo, gasolinera_id, combustible_id, precio_objetivo) select id, 'gasolinera', '1', 'g95', 1.5 from auth.users where email like 'm%'");
   const { rows } = await base.servidor("select * from alertas_a_notificar()"); assert.ok(rows.length < 10, String(rows.length));
+});
+test("dos ejecuciones a la vez no mandan el mismo aviso dos veces, y un turno abandonado no los para para siempre", async () => {
+  await base.admin("delete from auth.users"); const u = await base.usuario("doble@prueba.test"); await base.user(u, "insert into alertas (tipo, gasolinera_id, combustible_id, precio_objetivo) values ('gasolinera', '1', 'g95', 1.5)"); await base.user(u, "select registrar_push($1, 'p', 'a')", [FCM + "doble"]);
+  enviados = []; demora = 1500; fn.respuesta = lista([1, 2, 3].map((i) => cruda(i, i === 1 ? "1,400" : "1,900")));
+  const r = await Promise.all([fn.llamar(), fn.llamar()]); demora = 0; assert.deepEqual(r.map((x) => x.st), [200, 200], JSON.stringify(r)); assert.equal(enviados.length, 1);
+  await base.admin("update alertas set ultimo_precio = null, ultimo_aviso_en = null"); await base.servidor("select tomar_turno('avisos', 600)"); enviados = []; assert.match((await fn.llamar()).j.avisos, /otra ejecución/); assert.equal(enviados.length, 0);
+  await base.admin("update turnos set hasta = now() - interval '1 second'"); await fn.llamar(); assert.equal(enviados.length, 1); assert.equal(Number((await base.admin("select count(*) from turnos")).rows[0].count), 0, "al acabar lo suelta");
 });

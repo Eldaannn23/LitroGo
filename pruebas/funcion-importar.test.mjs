@@ -54,3 +54,18 @@ test("fallo a mitad (cualquier lote, la publicación, base caída): siguen los p
 test("fechas del Ministerio imposibles o futuras no se importan", async () => {
   for (const f of ["31/02/2026 10:00:00", "01/01/2099 10:00:00", "29/12/2026 25:00:00"]) { respuesta = lista([cruda(1), cruda(2), cruda(3), cruda(4), cruda(5)], f); assert.equal((await llamar()).st, 502, f); }
 });
+test("una respuesta con fichas raras no tira la importación, y una fecha del año 26 no pasa por buena", async () => {
+  respuesta = lista([null, "x", cruda(1, "1,1"), cruda(1, "1,9"), { ...cruda(2), IDEESS: 2 }, cruda(3, "1,5abc"), cruda(4, "1.450,5"), cruda(5, "1,2996", { "Rótulo": "BP\u0000", Horario: null })]);
+  const r = await llamar(); assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(await precio(), 1.1);
+  assert.deepEqual((await base.admin("select gasolinera_id i, precio::text p from precios_actuales where combustible_id = 'g95' order by 1")).rows, [{ i: "1", p: "1.100" }, { i: "2", p: "1.500" }, { i: "5", p: "1.300" }]);
+  respuesta = lista([1, 2, 3, 4, 5].map((i) => cruda(i, "0,900")), madrid(Date.now()).replace(/\/20(\d\d) /, "/00$1 ")); const m = await llamar(); assert.equal(m.st, 502); assert.match(m.j.error, /fecha válida/); assert.equal(await precio(), 1.1);
+});
+test("se publica pero la respuesta se pierde: se da por buena y sin error en el registro", async () => {
+  const errores = async () => Number((await base.admin("select count(*) from importaciones where error is not null")).rows[0].count), antes = await errores();
+  sb.estado.trasEjecutar = (_, r) => r.endsWith("/publicar_importacion"); respuesta = lista([1, 2, 3, 4, 5].map((i) => cruda(i, "1,050"))); let r; try { r = await llamar(); } finally { sb.estado.trasEjecutar = null; }
+  assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(r.j.estaciones, 5); assert.equal(await precio(), 1.05); assert.equal(await errores(), antes);
+});
+test("tres ejecuciones a la vez: acaban bien y los precios son de una sola lista", async () => {
+  respuesta = lista([1, 2, 3, 4, 5].map((i) => cruda(i, "1,040"))); const r = await Promise.all([llamar(), llamar(), llamar()]);
+  assert.deepEqual(r.map((x) => x.st), [200, 200, 200], JSON.stringify(r)); assert.equal(await precio(), 1.04); assert.equal(Number((await base.admin("select count(distinct fecha_ministerio) from precios_actuales")).rows[0].count), 1);
+});

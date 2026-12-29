@@ -12,7 +12,7 @@
     "test:supabase": "node --test pruebas/con-internet/supabase.test.mjs",
     "test:publicada": "node --test pruebas/con-internet/publicada.test.mjs",
     "test:push": "node --test pruebas/con-internet/push.test.mjs",
-    "test:postgres": "node --test --test-concurrency=2 pruebas/postgres/concurrencia.test.mjs pruebas/importacion.test.mjs pruebas/base-datos.test.mjs",
+    "test:postgres": "node --test --test-concurrency=2 pruebas/postgres/concurrencia.test.mjs pruebas/importacion.test.mjs pruebas/base-datos.test.mjs pruebas/auditoria.test.mjs",
     "test:tipos": "deno check --no-lock supabase/functions/importar-precios/index.ts"
   },
   "devDependencies": {

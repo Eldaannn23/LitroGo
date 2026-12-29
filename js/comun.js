@@ -541,7 +541,7 @@ const GR = (() => {
   const alertas = {
     todas: () => leer("alertas", []),
     guardar: (l) => guardar("alertas", l),
-    anadir(a) { const l = alertas.todas(); l.unshift({ ...a, id: Date.now().toString(36), creada: Date.now(), ultimoAviso: null }); alertas.guardar(l); },
+    anadir(a) { const l = alertas.todas(); l.unshift({ ...a, id: nuevoId(), creada: Date.now(), ultimoAviso: null }); alertas.guardar(l); },
     quitar(id) { alertas.guardar(alertas.todas().filter((a) => a.id !== id)); },
   };
 
@@ -849,7 +849,7 @@ const GR = (() => {
   function iniciarTema() {
     ponerTema(temaActual(), false);
     const b = document.getElementById("btn-tema");
-    if (b) b.addEventListener("click", () => ponerTema(temaActual() === "oscuro" ? "claro" : "oscuro"));
+    if (b) b.addEventListener("click", () => GR.ponerTema(temaActual() === "oscuro" ? "claro" : "oscuro"));
     // si el usuario no ha elegido, seguimos al sistema
     try {
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!leer("tema", null)) ponerTema(e.matches ? "oscuro" : "claro", false); });
@@ -861,7 +861,7 @@ const GR = (() => {
 
   return {
     calc: C, abiertaAhora, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
-    comparar, perfil, vehiculos, nombreCoche, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
+    comparar, perfil, vehiculos, nombreCoche, nuevoId, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
     API, COMBUSTIBLES, combustible, icono, leer, guardar, historicoMunicipio, distanciaKm, urlMaps, geocodificar, sugerirDirecciones, distanciasCarretera, fuenteDistancias, direccionDe,
     pedirUbicacion, fmtPrecio, fmtEuros, fmtKm, esc, iniciales, logoHTML, favoritos, alertas, evaluarAlerta, comprobarAlertas, opiniones, toast, estrellasHTML, registrarPrecio, hoyClave,
   };
