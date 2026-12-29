@@ -17,22 +17,22 @@ test("sin el secreto correcto no hace nada", async () => {
   assert.equal(sb.peticiones.length, 0);
 });
 test("importa precios, descarta coordenadas imposibles y admite repetidas", async () => {
-  respuesta = lista([cruda(1), cruda(1), cruda(2), cruda(3, "1,600", { Latitud: "0,000000" })], madrid(Date.now() - 3600000));
+  respuesta = lista([cruda(1), cruda(1, "1,900"), cruda(2), cruda(4), cruda(3, "1,600", { Latitud: "0,000000" }), cruda("", "1,100"), cruda(5, "0,2004")], madrid(Date.now() - 3600000));
   const r = await llamar();
-  assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(r.j.descartadas, 1);
+  assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(r.j.descartadas, 3); assert.deepEqual([r.j.estaciones, r.j.precios], [4, 7], "la repetida, la imposible y la que no tiene número no cuentan");
   assert.ok(Math.abs(Date.parse(r.j.fecha) - (Date.now() - 3600000)) < 60000, "hora de Madrid bien convertida");
   assert.equal(await precio(), 1.5);
 });
 test("respuestas malas (caída, incompleta, sin fecha, antigua) no tocan los precios y quedan registradas", async () => {
   const buenas = [cruda(1, "0,999"), cruda(2), cruda(3)];
-  for (const [mala, motivo] of [[{ st: 503 }, /503/], [lista(buenas.slice(0, 2)), /incompleta/], [lista(buenas, undefined, "ERROR"), /incompleta/], [lista(buenas, ""), /fecha/], [lista(buenas, "01/01/2026 10:00:00"), /antiguos/]]) {
+  for (const [mala, motivo] of [[{ st: 503 }, /503/], [lista(buenas.slice(0, 2)), /incompleta/], [lista(buenas, undefined, "ERROR"), /incompleta/], [lista(buenas, ""), /fecha/], [lista(buenas, "01/01/2026 10:00:00"), /antiguos/], [lista(buenas, "29/03/2026 02:30:00"), /fecha válida/], [lista([cruda(1), cruda(1), cruda(1), cruda(1)]), /incompleta/]]) {
     respuesta = mala; const r = await llamar();
     assert.equal(r.st, 502); assert.match(r.j.error, motivo); assert.equal(await precio(), 1.5);
   }
-  assert.equal(Number((await base.admin("select count(*) from importaciones where error is not null")).rows[0].count), 5);
+  assert.equal(Number((await base.admin("select count(*) from importaciones where error is not null")).rows[0].count), 7);
 });
 test("se recupera en la siguiente ejecución y guarda el historial", async () => {
-  respuesta = lista([cruda(1, "1,450"), cruda(2), cruda(3)]);
+  respuesta = lista([cruda(1, "1,450"), cruda(2), cruda(3), cruda(4)]);
   assert.equal((await llamar()).st, 200); assert.equal(await precio(), 1.45);
   assert.equal(Number((await base.admin("select count(*) from historial_precios where gasolinera_id = '1' and combustible_id = 'g95'")).rows[0].count), 2);
 });

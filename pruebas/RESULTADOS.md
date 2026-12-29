@@ -1,24 +1,40 @@
 # Resultados de las pruebas
 
-Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome, sobre la rama `fase-02-fiabilidad-litrogo`.
+Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome, sobre la rama `fase-03-revision-independiente`.
 
 | Orden | Resultado | Qué significa |
 | --- | --- | --- |
-| `npm test` | **105 aprobadas, 0 fallos** | Con la salida a internet bloqueada. Supabase, el Ministerio y los mapas son simulados |
+| `npm test` | **131 aprobadas, 0 fallos** | Con la salida a internet bloqueada. Supabase, el Ministerio y los mapas son simulados |
+| `npm run test:postgres` | **43 aprobadas, 0 fallos** | PostgreSQL 18 **real**, con varias conexiones a la vez. **No es Supabase** |
 | `npm run test:tipos` | **Sin errores** | Tipos de la Edge Function |
-| `RELOJ=2026-10-25T00:30:00Z` y `RELOJ=2026-03-28T23:00:05Z` con `web.test.mjs` | **28 de 28 en las dos** | La noche del cambio de hora de octubre y recién pasada la medianoche del de marzo. Después se añadieron 2 pruebas más, no repetidas con estos relojes |
+| `npm audit` | **0 fallos conocidos** | Librerías de la web y de las pruebas |
+| `RELOJ=2026-10-25T00:30:00Z` y `RELOJ=2026-03-29T01:00:30Z` con `web.test.mjs` | **30 de 30 en las dos** | La hora repetida de octubre y recién saltada la de marzo |
 | `npm run test:api` | **3 aprobadas** | Ministerio, Photon y OSRM **reales** |
 | `npm run test:push` | **1 aprobada** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
-| `PUBLICADA=http://localhost…/LitroGo/ npm run test:publicada` | **5 aprobadas** | Esta rama, servida en local con las mismas rutas que GitHub Pages y con los servicios reales |
-| `npm run test:publicada` | **4 fallos, 1 omitida** | La web **publicada hoy** (rama `main`) no enseña precios y no tiene `repostajes.html`. Se arregla al publicar esta rama |
-| `npm run test:supabase` | **NO EJECUTADA (4 omitidas)** | No hay credenciales y el proyecto de `js/config.js` no existe en internet. **Ningún Supabase real se ha probado** |
+| `PUBLICADA=http://localhost…/LitroGo/ npm run test:publicada` | **5 aprobadas** | Esta rama, servida **en local** con las mismas rutas que GitHub Pages y con los servicios reales, en tamaño de móvil, tableta y ordenador |
+| `npm run test:publicada` | **4 fallos, 1 omitida** | La web **publicada hoy** (rama `main`) no enseña precios y no tiene `repostajes.html`. Se arregla al publicar esta cadena de PR |
+| `npm run test:supabase` | **NO EJECUTADA (6 omitidas)** | No hay credenciales y el proyecto de `js/config.js` no existe en internet (NXDOMAIN). **Ningún Supabase real se ha probado** |
+
+En GitHub, el resultado de cada cambio está en la pestaña *Checks* de su Pull Request.
+
+## Fallos reproducidos antes de corregirlos
+
+| Fallo | Prueba |
+| --- | --- |
+| `29/03/2026 02:30:00` se guardaba como las 03:30 | `unitarias`, `funcion-importar` |
+| Se publicaba con los lotes 1 y 3 de 2, con repetidas o sin ningún precio | `importacion` |
+| Quitar un vehículo borraba sus repostajes de la cuenta | `base-datos`, `revision` |
+| Los otros 9 de `revision.test.mjs` | Fallaban las 9 con el código anterior |
 
 ## No comprobado
 
-- Un proyecto real de Supabase: permisos, correos de confirmación y recuperación, `pg_cron` y límites de tiempo y memoria de la Edge Function.
+- **Un proyecto real de Supabase**: su API, Auth, correos de confirmación y recuperación, `pg_cron` y los límites de la Edge Function. Falta un proyecto y sus claves.
+- **La web publicada con esta versión**: GitHub Pages sirve `main`, que no se ha tocado.
+- El flujo `servicios-externos.yml` en GitHub: solo se puede lanzar cuando esté en `main`.
 - Chrome en un móvil o una tableta físicos: se ha usado Chrome de escritorio con esos tamaños de pantalla.
 - Avisos en Firefox, Safari y Edge.
 - Comportamiento con muchas visitas a la vez.
+- La política de privacidad: le faltan los datos del responsable y la revisión de un profesional.
 
 ## Detalle
 
@@ -46,11 +62,13 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
 ✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
 ✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
 ✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
-   dos importaciones completas en 6126 ms (PostgreSQL en WebAssembly)
+   dos importaciones completas en 15230 ms (PostgreSQL en WebAssembly)
 ✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
 ✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
 ✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
 ✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
   ✔ registro: valida, exige aceptar la privacidad, pide confirmar el correo y rechaza repetidos
   ✔ entrar, seguir dentro al recargar, y salir
   ✔ recuperar la contraseña: pide el enlace, lo abre, cambia la clave y la vieja deja de valer
@@ -59,14 +77,10 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
 ✔ cuentas
 ✔ todos los enlaces y archivos locales existen
 ✔ identificadores únicos, etiquetas con su campo e ids que usa el código
-✔ sin código en línea y con política de contenido en todas las páginas
-✔ no hay secretos en los archivos ni en el historial de git
 ✔ SEO: título, descripción, canónica, sitemap y páginas privadas fuera del índice
 ✔ el menú, la portada y el README cuentan los mismos 10 apartados
 ✔ contraste de los textos (WCAG AA, 4,5:1) en claro y oscuro
 ✔ el service worker guarda archivos que existen y no toca los precios
-✔ privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos
-✔ la función del servidor y la web usan versiones fijas
 ✔ sin el secreto correcto no hace nada
 ✔ importa precios, descarta coordenadas imposibles y admite repetidas
 ✔ respuestas malas (caída, incompleta, sin fecha, antigua) no tocan los precios y quedan registradas
@@ -75,6 +89,35 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
 ✔ fechas del Ministerio imposibles o futuras no se importan
 ✔ el guion de Supabase pasa contra el simulador, lo dice, y no deja usuarios
 ✔ sin credenciales no se da por aprobado: sale como omitido
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ un dato imposible en el último lote deshace también lo de los primeros
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+  ✔ quitar un coche conserva sus repostajes en la cuenta y en los dos dispositivos
+  ✔ reportar una opinión desde la página, con uno de los motivos que admite la base
+  ✔ una opinión oculta por moderación no se anuncia como pública al volver a escribirla
+  ✔ lo que el formulario de repostajes acepta, la cuenta también
+  ✔ guardar varias cosas seguidas no las sube dos veces ni da avisos falsos
+  ✔ borrar un repostaje mientras se está subiendo no lo resucita
+  ✔ salir no deja en el dispositivo ninguna gasolinera ni marca de la cuenta
+  ✔ «Borrar mis datos» cierra la sesión de verdad aunque quede algo sin subir
+  ✔ una respuesta más vieja que la guardada no la sustituye
+  ✔ el historial propio no apunta como de hoy un precio de otro día
+✔ revisión
+✔ sin código en línea y con política de contenido en todas las páginas
+✔ no hay secretos en los archivos ni en el historial de git
+✔ privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos
+✔ la función del servidor y la web usan versiones fijas
+✔ js/config.js solo lleva claves públicas
+✔ las librerías externas llevan la firma del archivo exacto que se ha probado
+✔ los flujos de GitHub: solo lectura, acciones fijadas y sin secretos en los de los PR
   ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
   ✔ repetir la sincronización no duplica nada
   ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
@@ -135,6 +178,55 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
 ✔ web
 ```
 
+### npm run test:postgres
+
+```
+✔ permisos EXECUTE de todas las funciones de public
+✔ todas las tablas tienen RLS y anon no puede escribir en ninguna
+✔ las funciones del servidor rechazan a visitantes y usuarios
+✔ lo que se cree en el futuro nace cerrado
+✔ un usuario no ve, modifica ni borra datos de otro
+✔ nadie se hace premium ni cambia precios desde el navegador
+✔ inyección SQL: los parámetros se tratan como datos
+✔ opiniones: límite diario que no se reinicia al borrar ni falseando la fecha
+✔ opiniones: una por persona, sin enlaces y con nota válida
+✔ opiniones: con 3 reportes se oculta y no se puede republicar borrándola
+✔ opiniones públicas: sin correo ni identificador del autor
+✔ límites de cuenta gratuita, también reactivando alertas
+✔ push: solo servicios de navegadores (SSRF) y traspaso con las claves
+✔ consumo real con repostajes parciales y gasto mensual en hora española
+✔ importación: duplicados, precios que cambian, historial y datos antiguos
+✔ así fallaba antes: con lotes sueltos, un corte deja precios mezclados
+✔ importación de todo o nada: un fallo en cualquier punto deja intacta la anterior
+✔ importación: una lista mucho más corta o sin precios se rechaza; a los dos días se acepta
+✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
+   dos importaciones completas en 7001 ms (PostgreSQL real)
+✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
+✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
+✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
+✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
+✔ la función del servidor funciona aunque el proyecto no abra nada a service_role por defecto
+✔ falta un lote, sea cual sea
+✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
+✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
+✔ lotes vacíos, que no son una lista o de una importación que no existe
+✔ las estaciones y los precios no son los anunciados
+✔ anuncios sin sentido: sin precios, sin lotes, más lotes que estaciones
+✔ un dato imposible en el último lote deshace también lo de los primeros
+✔ fechas: vacía, futura, de hace más de un día o anterior a lo publicado
+✔ descartar no toca lo publicado, y una importación abandonada no estorba a la siguiente
+✔ los lotes pueden llegar desordenados; al publicar todo cambia a la vez y no quedan restos
+✔ misma fecha con un precio menos: no se queda el de antes
+✔ dos a la vez, primero la nueva: la vieja espera y se rechaza
+✔ dos a la vez, primero la vieja: gana la nueva
+✔ la misma importación publicada dos veces a la vez: una sola vale
+✔ la conexión se corta a mitad de publicar: precios intactos y se puede repetir
+✔ no se publica con un lote a medio llegar
+✔ doce importaciones en carrera y desordenadas: queda la más reciente, entera
+✔ límites de cuenta con peticiones simultáneas
+```
+
 ### npm run test:api
 
 ```
@@ -150,15 +242,16 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
 ✔ alerta → aviso real en Chrome → suscripción caducada real que se limpia → la web se vuelve a registrar
 ```
 
-### Esta rama con servicios reales
+### Esta rama, en local y con servicios reales
 
 ```
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ✔ la versión publicada es la de esta carpeta
+   móvil: Precios oficiales del 29/12/2026 22:15
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-   tableta: Precios oficiales del 29/12/2026 21:56
+   ordenador: Precios oficiales del 29/12/2026 22:15
+   tableta: Precios oficiales del 29/12/2026 22:15
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
-   ordenador: Precios oficiales del 29/12/2026 21:56
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✔ en Chrome
 ```
@@ -172,11 +265,16 @@ Ejecutadas el 29 de diciembre de 2026 en Windows 11, con Node 26 y Google Chrome
   ✖ tableta: las páginas abren sin errores y el buscador da precios reales
   ✖ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✖ en Chrome
+✖ móvil: las páginas abren sin errores y el buscador da precios reales
+✖ tableta: las páginas abren sin errores y el buscador da precios reales
+✖ ordenador: las páginas abren sin errores y el buscador da precios reales
 ```
 
 ### npm run test:supabase
 
 ```
+﹣ están aplicadas todas las migraciones, en su última versión # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ quitar un vehículo conserva sus repostajes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ los precios publicados son todos de la misma importación y recientes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ un visitante no lee datos privados ni usa funciones del servidor; un usuario tampoco # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ cada usuario solo ve, cambia y borra lo suyo # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR

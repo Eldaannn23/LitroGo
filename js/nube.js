@@ -138,7 +138,7 @@
   /* Los datos de la cuenta no se quedan en un dispositivo que puede ser compartido */
   function limpiarDispositivo() {
     ["favoritos", "alertas", "opiniones", "perfil", "nombre", "historial", "vehiculos", "repostajes", "nubeUltima", "nubeBorrar", "nubePerfil", "nubePerfilVisto", "tipoCuenta",
-      "nubeFusion", "nubePendientes", "nubePush", "ultimoOrigen", "ultimaPosicion", "posicionIP", "ultimaBusqueda", "recientes", "calc"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
+      "nubeFusion", "nubePendientes", "nubePush", "ultimoOrigen", "ultimaPosicion", "posicionIP", "ultimaBusqueda", "recientes", "calc", "nubeVehiculos", "comparar", "histSel"].forEach((k) => { try { localStorage.removeItem("gr_" + k); } catch {} });
     try { localStorage.removeItem(SESION); } catch {}
   }
   async function recuperar(correo) {
@@ -181,6 +181,10 @@
 
   async function fichasGasolineras(c, ids) {
     if (!ids.length) return new Map();
+    if (ids.length > 90) { // la API devuelve 1.000 filas como mucho, y cada gasolinera tiene hasta 10 precios
+      const m = new Map(); for (let i = 0; i < ids.length; i += 90) (await fichasGasolineras(c, ids.slice(i, i + 90))).forEach((e, id) => m.set(id, e));
+      return m;
+    }
     const [g, p] = await Promise.all([
       c.from("gasolineras").select("id, rotulo, direccion, municipio, id_municipio, lat, lon, horario").in("id", ids),
       c.from("precios_actuales").select("gasolinera_id, combustible_id, precio").in("gasolinera_id", ids)
@@ -351,10 +355,18 @@
     }
   }
 
+  /* Todo lo que escribe en la cuenta va en fila, de uno en uno: dos subidas a la vez veían el mismo dato
+     "sin subir" y lo mandaban dos veces. Si una se queda colgada, a los 30 s se pasa a la siguiente. */
+  let fila = Promise.resolve();
+  function enFila(fn) {
+    const r = fila.then(fn);
+    fila = Promise.race([r.catch(() => {}), new Promise((ok) => setTimeout(ok, 30000))]);
+    return r;
+  }
   function sincronizar() {
     if (!usuario) return Promise.resolve(null);
     if (sincronizando) return sincronizando;
-    sincronizando = (async () => {
+    sincronizando = enFila(async () => {
       const avisos = [];
       try {
         const c = await iniciar(); if (!c || !usuario) return null;
@@ -375,7 +387,7 @@
         emitir("nubesincronizada", { avisos: [mensaje(err)], error: true });
         return { avisos: [mensaje(err)], error: true };
       } finally { sincronizando = null; }
-    })();
+    });
     return sincronizando;
   }
 
@@ -384,7 +396,7 @@
   const avisar = (err, titulo = "Guardado solo en este dispositivo") => GR.toast(titulo, mensaje(err), "alerta", 7000);
   async function enNube(fn) {
     if (!usuario || silencioso) return;
-    try { if (sincronizando) await sincronizando; const c = await iniciar(); if (c && usuario) await fn(c); } catch (err) { avisar(err); }
+    try { await enFila(async () => { const c = await iniciar(); if (c && usuario) await fn(c); }); } catch (err) { avisar(err); }
   }
   const marcar = (almacen, id, cambios) => almacen.guardar(almacen.todos().map((x) => (x.id === id ? { ...x, ...cambios } : x)));
   function borrarDeNube(tabla, columna, valor) {
@@ -437,24 +449,28 @@
 
     const anadirV = ve.anadir, quitarV = ve.quitar;
     ve.anadir = (v) => { const x = anadirV(v); enNube(async (c) => { const avisos = []; await sincVehiculos(c, avisos); if (avisos.length) GR.toast("Guardado solo en este dispositivo", avisos[0], "alerta", 7000); }); return x; };
-    ve.quitar = (id) => { const v = ve.todos().find((x) => x.id === id); quitarV(id); if (v?.subido && !v.principal) borrarDeNube("vehiculos", "id", id); };
+    ve.quitar = (id) => { const v = ve.todos().find((x) => x.id === id); quitarV(id); if (v && !v.principal) borrarDeNube("vehiculos", "id", id); };
 
     const anadirR = re.anadir, quitarR = re.quitar;
     re.anadir = (r) => { const x = anadirR(r); enNube(async (c) => { const avisos = []; await sincRepostajes(c, avisos); if (avisos.length) GR.toast("Guardado solo en este dispositivo", avisos[0], "alerta", 7000); }); return x; };
-    re.quitar = (id) => { const r = re.todos().find((x) => x.id === id); quitarR(id); if (r?.subido) borrarDeNube("repostajes", "id", id); };
+    // también si aún no consta como subido: puede estar subiéndose en este momento
+    re.quitar = (id) => { quitarR(id); borrarDeNube("repostajes", "id", id); };
   }
 
   /* ---------- Opiniones: publicar, borrar y reportar ---------- */
+  /** Devuelve el estado en que queda: una opinión retirada por moderación sigue oculta aunque se cambie el texto. */
   async function publicarOpinion(gasolinera, { nota, texto }) {
     const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para publicar.");
-    let r = await c.from("opiniones").insert({ gasolinera_id: gasolinera, valoracion: nota, comentario: texto });
-    if (r.error?.code === "23505") r = await c.from("opiniones").update({ valoracion: nota, comentario: texto }).eq("gasolinera_id", gasolinera).eq("usuario_id", usuario.id);
+    let r = await c.from("opiniones").insert({ gasolinera_id: gasolinera, valoracion: nota, comentario: texto }).select("estado").single();
+    if (r.error?.code === "23505") r = await c.from("opiniones").update({ valoracion: nota, comentario: texto }).eq("gasolinera_id", gasolinera).eq("usuario_id", usuario.id).select("estado").single();
     if (r.error) throw new Error(r.error.code === "23503" ? "Esta gasolinera todavía no está en la base de datos. Inténtalo más tarde." : sinRed(r.error) ? "El servidor no responde. Tu opinión no se ha publicado; inténtalo más tarde." : mensaje(r.error));
+    return r.data.estado;
   }
   async function borrarOpinion(id) {
     const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta.");
     const { error } = await c.from("opiniones").delete().eq("id", id); if (error) throw new Error(mensaje(error));
   }
+  /** motivo: "spam", "ofensiva", "falsa" u "otra" (los que admite la base de datos). */
   async function reportarOpinion(id, motivo) {
     const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para reportar una opinión.");
     const { error } = await c.from("reportes_opinion").insert({ opinion_id: id, motivo });

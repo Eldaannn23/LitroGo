@@ -48,9 +48,9 @@ const num = (s: unknown) => {
 
 // "10/11/2026 9:12:44" (hora de Madrid) → instante ISO, o null si la fecha no existe
 const enMadrid = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-function desfaseMadrid(ms: number): number {
+function horaMadrid(ms: number): number {   // hora de pared de Madrid, como si fuera UTC
   const p = Object.fromEntries(enMadrid.formatToParts(ms).map((x) => [x.type, Number(x.value)]));
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 }
 function fechaMinisterio(txt: string): string | null {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec((txt || "").trim());
@@ -58,21 +58,21 @@ function fechaMinisterio(txt: string): string | null {
   const [d, mes, a, h, mi, se] = m.slice(1).map(Number);
   const local = Date.UTC(a, mes - 1, d, h, mi, se), c = new Date(local);
   if (c.getUTCDate() !== d || c.getUTCMonth() !== mes - 1 || h > 23 || mi > 59 || se > 59) return null;   // 31/02, 25:00...
-  // el desfase se mira en el instante real, no en el local: importa las noches de cambio de hora.
-  // En la hora repetida de octubre se toma la primera: así un precio nunca parece más nuevo de lo que es.
-  const invierno = local - 3600000, verano = local - 7200000;
-  const valeInvierno = desfaseMadrid(invierno) === 3600000, valeVerano = desfaseMadrid(verano) === 7200000;
-  if (valeInvierno && valeVerano) return new Date(verano).toISOString();
-  return new Date(valeVerano ? verano : invierno).toISOString();
+  // Se prueban los dos desfases y solo vale el que, de vuelta a Madrid, da la misma hora (igual que js/calculos.js):
+  //  - en marzo, de 02:00:00 a 02:59:59 no existe y no vale ninguno: se rechaza;
+  //  - en octubre la hora repetida vale con los dos: se toma la primera, así un precio nunca parece más nuevo de lo que es.
+  const ms = [local - 7200000, local - 3600000].find((t) => horaMadrid(t) === local);
+  return ms === undefined ? null : new Date(ms).toISOString();
 }
 
 function convertir(e: Record<string, string>) {
+  if (!/^\d{1,10}$/.test(e["IDEESS"] || "")) return null;   // una ficha sin identificador se descarta, no tira la importación
   const lat = num(e["Latitud"]), lon = num(e["Longitud (WGS84)"]);
   if (lat === null || lon === null || lat < 27 || lat > 44.5 || lon < -18.5 || lon > 4.6) return null;
   const precios: Record<string, number> = {};
   for (const [id, campo] of Object.entries(CAMPOS)) {
-    const p = num(e[campo]);
-    if (p !== null && p > 0.2 && p < 9.999) precios[id] = p;
+    const n = num(e[campo]), p = n === null ? 0 : Math.round(n * 1000) / 1000;   // los tres decimales que guarda la base
+    if (p > 0.2 && p < 9.999) precios[id] = p;
   }
   const cp = (e["C.P."] || "").trim();
   return {
@@ -102,8 +102,8 @@ async function mismoSecreto(a: string, b: string): Promise<boolean> {
   return dif === 0;
 }
 
-// deno-lint-ignore no-explicit-any
-async function descargar(): Promise<{ fecha: string; estaciones: any[]; descartadas: number }> {
+type Estacion = NonNullable<ReturnType<typeof convertir>>;
+async function descargar(): Promise<{ fecha: string; estaciones: Estacion[]; descartadas: number }> {
   let ultimo = "sin respuesta";
   for (const url of APIS) {
     try {
@@ -116,8 +116,11 @@ async function descargar(): Promise<{ fecha: string; estaciones: any[]; descarta
       if (!fecha) { ultimo = "respuesta sin fecha válida"; continue; }
       if (Date.parse(fecha) > Date.now() + 10 * 60000) { ultimo = "fecha en el futuro: " + j.Fecha; continue; }
       if (Date.now() - Date.parse(fecha) > MAX_HORAS * 3600000) { ultimo = "datos antiguos: " + j.Fecha; continue; }
-      const estaciones = lista.map(convertir).filter(Boolean);
-      return { fecha, estaciones, descartadas: lista.length - estaciones.length };
+      // sin repetidas: se queda la primera, y lo que se anuncia a la base es exactamente lo que se envía
+      const unicas = new Map<string, Estacion>();
+      for (const e of lista.map(convertir)) if (e && !unicas.has(e.id)) unicas.set(e.id, e);
+      if (unicas.size < MIN_ESTACIONES * 0.9) { ultimo = `respuesta incompleta (${unicas.size} estaciones válidas de ${lista.length})`; continue; }
+      return { fecha, estaciones: [...unicas.values()], descartadas: lista.length - unicas.size };
     } catch (err) { ultimo = String((err as Error)?.message || err).slice(0, 200); }
   }
   throw new Error(ultimo);
@@ -146,7 +149,8 @@ Deno.serve(async (req) => {
   // 2. Dejar los lotes en la zona de espera y publicarlos todos a la vez. Hasta publicar_importacion()
   //    nadie ve nada nuevo; si falla cualquier paso se descarta y siguen los precios anteriores.
   const lotes = Math.ceil(estaciones.length / LOTE);
-  const { data: id, error: eInicio } = await db.rpc("iniciar_importacion", { p_fecha: fecha, p_lotes: lotes, p_estaciones: estaciones.length });
+  const precios = estaciones.reduce((n, e) => n + Object.keys(e.precios).length, 0);
+  const { data: id, error: eInicio } = await db.rpc("iniciar_importacion", { p_fecha: fecha, p_lotes: lotes, p_estaciones: estaciones.length, p_precios: precios });
   if (eInicio) return fallo("inicio: " + eInicio.message, 500);
   const abandonar = async (motivo: string) => { await db.rpc("descartar_importacion", { p_importacion: id }); return fallo(motivo, 500); };
   for (let n = 1; n <= lotes; n++) {

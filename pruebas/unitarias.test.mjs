@@ -90,6 +90,10 @@ test("fechas imposibles y cambios de hora", () => {
   const casos = { "29/02/2028 1:00:00": Date.UTC(2028, 1, 29), "29/03/2026 01:30:00": Date.UTC(2026, 2, 29, 0, 30), "29/03/2026 03:30:00": Date.UTC(2026, 2, 29, 1, 30), "25/10/2026 01:30:00": Date.UTC(2026, 9, 24, 23, 30),
     "25/10/2026 02:30:00": Date.UTC(2026, 9, 25, 0, 30), "25/10/2026 03:30:00": Date.UTC(2026, 9, 25, 2, 30) };
   for (const [t, ms] of Object.entries(casos)) assert.equal(C.instanteMinisterio(t), ms, t);
+  // de 02:00:00 a 02:59:59 del último domingo de marzo no existe: se rechaza, sin convertirla en otra hora
+  for (const x of ["29/03/2026 02:00:00", "29/03/2026 02:30:00", "29/03/2026 2:59:59", "30/03/2025 02:30:00", "28/03/2027 02:15:00"]) assert.equal(C.instanteMinisterio(x), null, x);
+  assert.equal(C.instanteMinisterio("29/03/2026 01:59:59"), Date.UTC(2026, 2, 29, 0, 59, 59)); assert.equal(C.instanteMinisterio("29/03/2026 03:00:00"), Date.UTC(2026, 2, 29, 1, 0, 0));
+  assert.throws(() => C.leerListado({ Fecha: "29/03/2026 02:30:00", ResultadoConsulta: "OK", ListaEESSPrecio: [{ IDEESS: "1", Latitud: "40,4", "Longitud (WGS84)": "-3,7", "Precio Gasolina 95 E5": "1,5" }] }, 1, Date.UTC(2026, 2, 29, 2)), /sin fecha válida/);
   // ida y vuelta, hora a hora, por los dos cambios de 2026
   for (const d of [Date.UTC(2026, 2, 28, 12), Date.UTC(2026, 9, 24, 12)]) for (let h = 0; h < 30; h++) {
     const ms = d + h * 3600000, t = new Date(C.horaEn("Europe/Madrid", ms)).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(.{8}).*/, "$3/$2/$1 $4"), r = C.instanteMinisterio(t);
@@ -108,7 +112,7 @@ test("la función del servidor entiende las fechas igual que la web", async () =
   const { readFileSync } = await import("node:fs"), ts = readFileSync(new URL("../supabase/functions/importar-precios/index.ts", import.meta.url), "utf8");
   const js = ts.slice(ts.indexOf("const enMadrid"), ts.indexOf("function convertir")).replace(/: (number|string)( \| null)?(?=[,)\s{])/g, "");
   const f = new Function(js.replace(/\/\/.*$/gm, "") + "; return fechaMinisterio;")();
-  for (const x of ["29/12/2026 9:12:44", "01/07/2026 09:05:00", "31/02/2026 10:00:00", "29/03/2026 01:30:00", "29/03/2026 03:30:00", "25/10/2026 01:30:00", "25/10/2026 02:30:00", "25/10/2026 03:30:00", "", "ayer"]) {
+  for (const x of ["29/12/2026 9:12:44", "01/07/2026 09:05:00", "31/02/2026 10:00:00", "29/03/2026 01:30:00", "29/03/2026 03:30:00", "29/03/2026 01:59:59", "29/03/2026 02:00:00", "29/03/2026 02:30:00", "29/03/2026 02:59:59", "29/03/2026 03:00:00", "30/03/2025 02:30:00", "28/03/2027 02:30:00", "28/03/2026 02:30:00", "25/10/2026 01:30:00", "25/10/2026 02:00:00", "25/10/2026 02:30:00", "25/10/2026 02:59:59", "25/10/2026 03:00:00", "25/10/2026 03:30:00", "26/10/2025 02:30:00", "24/10/2026 24:00:00", "", "ayer"]) {
     const w = C.instanteMinisterio(x); assert.equal(f(x), w === null ? null : new Date(w).toISOString(), x);
   }
 });

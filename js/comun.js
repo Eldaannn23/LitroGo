@@ -138,7 +138,10 @@ const GR = (() => {
     if (!descargas.has(clave)) {
       const todo = clave === "todo";
       descargas.set(clave, pedirMinisterio("EstacionesTerrestres/" + (todo ? "" : "FiltroProvincia/" + clave.slice(1)), (j) => C.leerListado(j, todo ? 8000 : 5), todo ? 60000 : 25000)
-        .then((d) => {
+        .then(async (d) => {
+          // el servicio de reserva puede ir por detrás: lo más viejo no sustituye a lo que ya se tenía
+          const previo = bloques.get(clave) || (await idb.get("v2_" + clave));
+          if (previo?.instante > d.instante && previo.instante <= Date.now() + 10 * 60000) d = { fecha: previo.fecha, instante: previo.instante, estaciones: previo.estaciones };
           const b = { ...d, guardado: Date.now() };
           bloques.set(clave, b); idb.set("v2_" + clave, b); registrarPreciosFavoritos(b);
           return b;
@@ -513,7 +516,7 @@ const GR = (() => {
       if (l.some((f) => f.id === e.id)) { l = l.filter((f) => f.id !== e.id); guardar("favoritos", l); return false; }
       l.unshift({ ...resumenEstacion(e), añadido: Date.now() });
       guardar("favoritos", l);
-      registrarPrecio(e);
+      bloques.forEach(registrarPreciosFavoritos); // solo si son precios de hoy: "e" puede venir de una visita anterior
       return true;
     },
     quitar(id) { guardar("favoritos", favoritos.todos().filter((f) => f.id !== id)); },
