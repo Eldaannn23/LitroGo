@@ -1030,6 +1030,8 @@ Cada prueba fallaba con el código anterior y pasa con el corregido.
 | Si el navegador cancelaba o cambiaba la suscripción de avisos, no se volvía a crear y la persona dejaba de recibirlos sin saberlo | `recuperacion`, `con-internet/push` |
 | Una ubicación que llegaba tarde pisaba la dirección que se acababa de escribir y dejaba bloqueado el botón «Mi ubicación» | `recuperacion` |
 | El globo de la gasolinera elegida en el mapa no se abría, o se cerraba, si en ese momento llegaban las distancias por carretera | `recuperacion` |
+| Un dato guardado en el navegador que estuviera dañado o fuera de otra versión dejaba páginas enteras sin funcionar en cada visita | `recuperacion` |
+| `programar_importacion.sql`: al fallar, PostgreSQL apuntaba el secreto en sus registros; `pg_stat_statements` guardaba también el texto, y una dirección mal puesta se repetía en el mensaje | `programar`, `extensiones` |
 | Al parar el radar enseguida, la pantalla del móvil se quedaba encendida | `recuperacion` |
 
 ## Fallos corregidos en la fase 5

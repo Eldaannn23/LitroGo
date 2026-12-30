@@ -1,12 +1,13 @@
 // supabase/programar_importacion.sql y las migraciones con pg_cron, pg_net y Vault DE VERDAD: los de la imagen oficial supabase/postgres.
 // Es la base de datos que usa Supabase, pero NO un proyecto de Supabase: no prueba su API, Auth, los correos ni el alojamiento de la función.
-//   docker run -d --network host -e POSTGRES_PASSWORD=prueba supabase/postgres:17.12.0.013
+//   docker run -d --name base --network host -e POSTGRES_PASSWORD=prueba supabase/postgres:17.12.0.013
 //   PG_SUPABASE=postgres://postgres:prueba@127.0.0.1:5432/postgres npm run test:extensiones
 // Necesita una base RECIÉN creada: comprueba también la primera instalación. Sin PG_SUPABASE sale como NO EJECUTADA.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
+import { spawnSync } from "node:child_process";
 import { abrirBase } from "../ayuda/base.mjs";
 import { crearServidor } from "../ayuda/servidor.mjs";
 import { arrancarFuncion, cruda, lista, madrid } from "../ayuda/funcion.mjs";
@@ -27,8 +28,9 @@ const uno = async (q, p) => (await b.admin(q, p)).rows[0], filas = async (q) => 
 /** El guion tal cual, con los valores puestos. Solo se cambia la forma de la dirección, porque aquí la función está en este equipo. */
 const correr = async (secreto, url = `http://127.0.0.1:${PUERTO}`, local = true) => {
   let sql = leer("programar_importacion.sql"); const forma = "'^https://[a-z0-9-]+\\.supabase\\.co$'"; assert.ok(sql.includes(forma)); if (local) sql = sql.replace(forma, () => "'^http://127\\.0\\.0\\.1:\\d+$'");
-  sql = sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=';)/, url).replace(/'CAMBIA-ESTE-SECRETO'(?=;)/, `'${secreto}'`);
-  try { return await editor.pg.exec(sql); } catch (e) { await editor.pg.exec("rollback").catch(() => {}); throw e; }
+  sql = sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=', )/, url).replace(/'CAMBIA-ESTE-SECRETO'(?= +--)/, `'${secreto}'`); assert.ok(sql.includes(`'${secreto}'`) && sql.includes(`'${url}'`));
+  let r; try { r = await editor.pg.exec(sql); } catch (e) { assert.fail("error de PostgreSQL, y con él el secreto en los registros: " + e.message); }
+  const t = r.at(-1).rows[0].resultado; if (!/^Programada: /.test(t)) { assert.match(t, /^NO PROGRAMADA\. /); throw new Error(t); } return r;
 };
 const extensiones = async () => (await filas("select extname from pg_extension where extname in ('pg_cron', 'pg_net') order by 1")).map((x) => x.extname);
 const programadas = () => filas("select jobname, schedule, active from cron.job where command like '%importar-precios%'"), secretos = async () => Object.fromEntries((await filas("select name, decrypted_secret s from vault.decrypted_secrets where name like 'litrogo%'")).map((x) => [x.name, x.s]));
@@ -78,6 +80,15 @@ test("con una programación que funciona: la función no existe, da 401, 500 o 5
 test("cambio de secreto y de dirección: siempre una sola programación, con los valores nuevos", { skip, timeout: 90000 }, async () => {
   modo = "nueva"; await correr(C, `http://127.0.0.1:${FALSA}`); assert.deepEqual(await programadas(), PROGRAMADA); assert.deepEqual(await secretos(), { litrogo_url: `http://127.0.0.1:${FALSA}`, litrogo_cron: C });
   await correr(A); assert.deepEqual(await programadas(), PROGRAMADA); assert.deepEqual(await secretos(), { litrogo_url: `http://127.0.0.1:${PUERTO}`, litrogo_cron: A });
+});
+test("después de todos esos fallos, el secreto no está en los registros de PostgreSQL ni en las estadísticas de consultas", { skip, timeout: 60000 }, async () => {
+  const CAJA = "base", docker = (...a) => { const r = spawnSync("docker", a, { encoding: "utf8", maxBuffer: 1e9 }); assert.equal(r.error, undefined); return r.stdout + r.stderr; };
+  const registros = () => docker("logs", CAJA) + docker("exec", "-u", "0", CAJA, "sh", "-c", "find /var/log /var/lib/postgresql /etc/postgresql* -type f \\( -name '*.log' -o -name '*.csv' -o -name '*.json' \\) -exec cat {} + 2>/dev/null");
+  // primero, que se está mirando donde toca: un error a propósito sí tiene que aparecer, con su consulta
+  await assert.rejects(b.admin("select 'marca_de_control_x7' || (1/0)::text")); await hasta(() => registros().includes("marca_de_control_x7"), "el error de control en los registros", 20);
+  const todo = registros(); for (const s of [A, C]) assert.ok(!todo.includes(s), "el secreto está en los registros");
+  const est = (await uno("select n.nspname s from pg_extension e join pg_namespace n on n.oid = e.extnamespace where extname = 'pg_stat_statements'"))?.s; assert.ok(est, "falta pg_stat_statements");
+  const c = await filas(`select query from "${est}".pg_stat_statements`); assert.ok(c.some((x) => /valores_leidos/.test(x.query)), "las estadísticas no han visto el guion"); assert.ok(!c.some((x) => x.query.includes(A) || x.query.includes(C)), "el secreto está en las estadísticas de consultas");
 });
 test("si la petición se queda sin salir, el guion la puede borrar de la cola de pg_net", { skip }, async () => {
   assert.ok((await uno("select has_table_privilege('net.http_request_queue', 'delete') p")).p, "postgres no puede borrar de la cola: el secreto se quedaría ahí");

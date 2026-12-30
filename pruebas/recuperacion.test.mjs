@@ -1,6 +1,7 @@
 // Fallos encontrados en la última auditoría, en Chrome. Cada prueba fallaba antes de corregirlo.
 //   · avisos: si el navegador cancela o cambia la suscripción, hay que volver a registrarla, pero nunca contra la voluntad de la persona
 //   · mapa: el globo de la gasolinera elegida no desaparece porque lleguen las distancias por carretera
+//   · datos guardados: uno dañado o de otra versión no deja las páginas sin funcionar
 //   · ubicación: lo que la persona escribe después manda sobre una posición que llega tarde
 // El servidor de cuentas y el servicio de avisos del navegador son SIMULADOS. Los de verdad se prueban en con-internet/push.test.mjs.
 import { describe, it, before, after } from "node:test";
@@ -72,6 +73,20 @@ describe("mapa: el globo de la gasolinera elegida", { concurrency: 2 }, () => {
     await ctx.route(/router\.project-osrm\.org/, async (r) => { await llegan; await r.fallback(); });
     await p.goto(s.url + "buscador.html"); await p.locator(".marcador").first().waitFor(); await p.locator(".tarjeta .dir").first().click(); await p.waitForTimeout(espera); if (espera > 650) assert.equal(await p.locator(".pop").count(), 1);
     soltar(); await p.waitForFunction(() => /reales por carretera/.test(document.querySelector("#rutas-estado").textContent)); await p.waitForTimeout(1000); assert.equal(await p.locator(".pop").count(), 1); assert.match(await p.innerText(".pop"), /min en coche/, "y con la distancia nueva"); assert.deepEqual(p.errores, []);
+  });
+});
+
+describe("datos guardados en el navegador, dañados", { concurrency: 4 }, () => {
+  const CLAVES = ["perfil", "vehiculos", "repostajes", "favoritos", "alertas", "opiniones", "historial", "comparar", "recientes", "ultimoOrigen", "ultimaBusqueda", "ultimaPosicion", "posicionIP", "radio", "combustible", "tema", "histSel", "calc", "nombre", "orden", "capaMapa"];
+  const PAGINAS = ["index", "comparador", "ahorro", "estadisticas", "repostajes", "favoritos", "alertas", "cuenta", "opiniones"];
+  for (const v of [null, "x", 7, [], {}, [null], [{}], { a: null }]) it(`todos valen ${JSON.stringify(v)}: se abren todas las páginas sin errores`, async (t) => {
+    const ctx = await contexto(nav, {}); t.after(() => ctx.close()); await guardado(ctx, { ...Object.fromEntries(CLAVES.map((k) => [k, v])), prefUbicacion: "no" });
+    for (const x of PAGINAS) { const p = await ctx.newPage(); p.errores = vigilar(p); await p.goto(s.url + x + ".html"); await p.waitForTimeout(300); assert.deepEqual(p.errores, [], x); await p.close(); }
+  });
+  it("un elemento dañado en una lista no se lleva por delante a los buenos, y el mapa se abre igual", async (t) => {
+    const ctx = await contexto(nav, {}); t.after(() => ctx.close()); const bueno = { id: "abc", fecha: Date.now(), litros: 40, importe: 60, precio: 1.5, combustible: "g95" };
+    await guardado(ctx, { ...ZONA, radio: "x", repostajes: [null, bueno, {}], opiniones: { 1: [{ nota: 5, fecha: 1 }], 2: null }, ultimaPosicion: { lat: "x" } }); const p = await ctx.newPage(); p.errores = vigilar(p); await p.goto(s.url + "buscador.html"); await p.locator(".marcador").first().waitFor();
+    assert.deepEqual(await p.evaluate(() => [GR.repostajes.todos().map((r) => r.id), Object.keys(GR.opiniones.todas()), GR.leer("radio", 10)]), [["abc"], ["1"], 10]); assert.deepEqual(p.errores, []);
   });
 });
 

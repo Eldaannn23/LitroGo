@@ -73,7 +73,7 @@ export function estado(n, haAcabadoBien) {
 /** Cuántas dice npm audit que hay, o null si no lo ha dicho (por ejemplo, porque no ha podido consultarlo). */
 export function vulnerabilidades(txt) { const m = (txt || "").match(/^(?:found )?(\d+) (?:\w+ severity )?vulnerabilit(?:y|ies)\b/m); return m && Number(m[1]); }
 const totales = (n) => `${n.bien} aprobadas, ${n.mal} fallidas, ${n.omitidas} omitidas, ${n.canceladas} canceladas`;
-const TITULO = { aprobada: "Aprobada", fallo: "CON FALLOS", cancelada: "CANCELADA", "no-comprobada": "NO COMPROBADA", "no-ejecutada": "NO EJECUTADA" };
+const TITULO = { aprobada: "Aprobada", fallo: "FALLIDA", cancelada: "CANCELADA", "no-comprobada": "NO COMPROBADA", "no-ejecutada": "NO EJECUTADA" };
 /** El resultado de una salida, sacado solo de ella: { e: estado, dice: con qué cifras }. */
 export function resultado(txt, orden = "") {
   if (!txt?.trim()) return { e: "no-ejecutada", dice: "" };
@@ -160,17 +160,19 @@ async function pedirGitHub(repo, id) {
 }
 
 /* ---------- El informe ---------- */
-const ORDEN_DE = (p) => `\`${p.orden}\`${p.nota ? ` (${p.nota})` : ""}`, corto = (c) => `\`${c.slice(0, 7)}\``;
+const ORDEN_DE = (p) => `\`${p.orden}\`${p.nota ? ` (${p.nota})` : ""}`, corto = (c) => `\`${c.slice(0, 7)}\``, dia = (f) => f.slice(0, 16).replace("T", " ");
 export const detalle = (txt) => { const l = txt.split(/\r?\n/), cab = l.slice(1, 6); return [...cab, ...new Set(l.slice(6).filter((x) => /^\s*(✔|✖|﹣)|^ℹ (pass|fail|skipped|cancelled|todo) |^SALIDA|vulnerabilit|Base de datos: |Precios oficiales|aviso recibido|⚠|^   \{/.test(x) && !/failing tests/.test(x)).map((x) => x.replace(/ \([\d.]+ms\)/, "").trimEnd()))].join("\n"); };
 const cab = (txt, k) => txt.match(new RegExp(`^${k} (.*)$`, "m"))?.[1] || "";
 /** Toda la parte generada. Sale solo de { commit, h, salidas: {clave: detalle}, ejecuciones }, que es lo mismo que se puede volver a leer del informe. */
 export function cuerpo({ commit, h, salidas, ejecuciones }) {
-  const local = (p) => ({ p, ...resultado(salidas[p.clave], p.orden), en: salidas[p.clave] ? cab(salidas[p.clave], "SISTEMA") : "", c: cab(salidas[p.clave] || "", "COMMIT") });
-  const alli = (p) => { const r = deGitHub(p, ejecuciones, h); return { p, ...r, en: r.t ? `[GitHub Actions, ${r.t.en}](${r.run.url})` : "", c: r.run?.commit || "" }; };
-  const locales = LOCALES.map(local), github = GITHUB.map(alli), fila = (r) => `| ${ORDEN_DE(r.p)} | ${frase(r)} | ${r.en || "—"} | ${r.c ? corto(r.c) : "—"} | ${r.p.que} |`, tabla = (l) => ["| Orden | Resultado | Entorno | Commit | Real o simulado |", "| --- | --- | --- | --- | --- |", ...l.map(fila)].join("\n");
-  const servicios = locales.filter((r) => r.p.servicio), celda = (r) => (r ? `${frase(r)}${r.c ? ` · ${corto(r.c)}` : ""}${r.t ? ` · [GitHub](${r.run.url})` : ""}` : "No se lanza ahí");
+  const local = (p) => ({ p, ...resultado(salidas[p.clave], p.orden), en: salidas[p.clave] ? cab(salidas[p.clave], "SISTEMA") : "", c: cab(salidas[p.clave] || "", "COMMIT"), f: cab(salidas[p.clave] || "", "FECHA") });
+  const alli = (p) => { const r = deGitHub(p, ejecuciones, h); return { p, ...r, en: r.t ? `[GitHub Actions, ${r.t.en}](${r.run.url})` : "", c: r.run?.commit || "", f: r.run?.fecha || "" }; };
+  const locales = LOCALES.map(local), github = GITHUB.map(alli), fila = (r) => `| ${ORDEN_DE(r.p)} | ${frase(r)} | ${r.en || "—"} | ${r.f ? dia(r.f) : "—"} | ${r.c ? corto(r.c) : "—"} | ${r.p.que} |`, tabla = (l) => ["| Orden | Resultado | Entorno | Fecha (UTC) | Commit | Real o simulado |", "| --- | --- | --- | --- | --- | --- |", ...l.map(fila)].join("\n");
+  const servicios = locales.filter((r) => r.p.servicio), celda = (r) => (r ? `${frase(r)}${r.f ? ` · ${dia(r.f)}` : ""}${r.c ? ` · ${corto(r.c)}` : ""}${r.t ? ` · [GitHub](${r.run.url})` : ""}` : "No se lanza ahí");
   const todas = [...locales.map((r) => ({ ...r, donde: "en este ordenador" })), ...github.map((r) => ({ ...r, donde: "en GitHub" }))], nombre = (r) => (r.p.servicio ? `**${r.p.servicio}**` : ORDEN_DE(r.p));
   const lista = (es) => { const l = todas.filter((r) => es.includes(r.e)).map((r) => { const si = todas.filter((x) => x !== r && x.e === "aprobada" && (r.p.servicio ? x.p.servicio === r.p.servicio : x.p.orden === r.p.orden && x.p.nota === r.p.nota)); return `- ${nombre(r)}, ${r.donde}: ${frase(r)}. ${si.length ? `Sí está aprobada ${si.map((x) => x.donde).join(" y ")}.` : "**No está aprobada en ningún sitio.**"}`; }); return l.join("\n") || "Ninguna."; };
+  const reales = [...new Set(todas.map((r) => r.p.servicio).filter((s) => s && !/servida en local/.test(s)))], van = (s, f) => todas.filter((r) => r.p.servicio === s && f(r)).map((r) => r.donde).join(" y ");
+  const respuesta = (s) => { const si = van(s, (r) => r.e === "aprobada"), aMedias = van(s, (r) => r.e !== "aprobada" && /^[1-9]\d* aprobadas/.test(r.dice)); return `- **${s}**: ${si ? `ha respondido y se ha comprobado entero ${si}` : aMedias ? `solo en parte (${aMedias}): **no está comprobado**` : "**no se ha comprobado en ningún sitio**"}.`; };
   const usadas = ejecuciones.filter((x) => GITHUB.some((p) => p.flujo === x.flujo));
   return `Código probado: commit \`${commit}\`
 
@@ -178,7 +180,7 @@ Huella del código: \`${h}\`
 
 El commit que añade este informe es posterior y solo cambia este archivo. La huella lo demuestra: es la de todos los demás archivos, cada resultado la lleva, y GitHub la compara en cada PR (\`npm run test:informe\`). Todo lo que hay hasta «fin de la parte generada» lo escribe \`pruebas/informe.mjs\`.
 
-**Aprobada** quiere decir que se han ejecutado todas sus pruebas y ninguna ha fallado ni se ha omitido. **NO COMPROBADA**: alguna se ha omitido, normalmente porque el servicio no responde desde ahí. **NO EJECUTADA**: no hay ningún resultado.
+**Aprobada** quiere decir que se han ejecutado todas sus pruebas y ninguna ha fallado ni se ha omitido. **NO COMPROBADA**: alguna se ha omitido, normalmente porque el servicio no responde desde ahí. **FALLIDA**: alguna ha fallado. **NO EJECUTADA**: no hay ningún resultado.
 
 ## 1. Ejecutadas en este ordenador
 
@@ -194,6 +196,10 @@ ${tabla(github.filter((r) => !r.p.servicio))}
 | --- | --- | --- | --- |
 ${servicios.map((r) => `| ${r.p.servicio} | ${celda(r)} | ${celda(github.find((x) => x.p.servicio === r.p.servicio))} | ${ORDEN_DE(r.p)}. ${r.p.que} |`).join("\n")}
 
+Qué servicios han respondido de verdad:
+
+${reales.map(respuesta).join("\n")}
+
 ## 4. No ejecutadas
 
 ${lista(["no-ejecutada"])}
@@ -202,7 +208,7 @@ ${lista(["no-ejecutada"])}
 
 ${lista(["no-comprobada"])}
 
-## 6. Con fallos o canceladas
+## 6. Fallidas o canceladas
 
 ${lista(["fallo", "cancelada"])}
 

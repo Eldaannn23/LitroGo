@@ -33,8 +33,10 @@ async function crear() {
   const x = await crearBase(), sql = guion.replace(/execute 'create extension .*;/g, "").replace("pg_sleep(0.5)", "pg_sleep(0.01)"); await x.pg.exec(EXTENSIONES);
   x.uno = async (q) => (await x.admin(q)).rows[0];
   x.correr = async (url, s) => {
-    const listo = url ? sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=';)/, url).replace(/'CAMBIA-ESTE-SECRETO'(?=;)/, `'${s}'`) : sql;
-    try { return await x.pg.exec(listo); } catch (e) { await x.pg.exec("rollback").catch(() => {}); throw e; }
+    const listo = url ? sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=', )/, url).replace(/'CAMBIA-ESTE-SECRETO'(?= +--)/, `'${s}'`) : sql; assert.ok(!url || (listo.includes(url) && listo.includes(s)));
+    // ningún fallo puede ser un error de PostgreSQL: apuntaría en sus registros la consulta entera, con el secreto
+    let r; try { r = await x.pg.exec(listo); } catch (e) { assert.fail("error de PostgreSQL, y con él el secreto en los registros: " + e.message); }
+    const t = r.at(-1).rows[0].resultado; assert.ok(!s || !JSON.stringify(r).includes(s), "el secreto sale en los resultados"); if (!/^Programada: /.test(t)) { assert.match(t, /^NO PROGRAMADA\. /); throw new Error(t); } return r;
   };
   /** Ni en la memoria de la conexión ni en tablas temporales queda el secreto. */
   x.sinSecreto = async (s) => { assert.ok(!((await x.uno("select current_setting('litrogo.programar', true) v")).v || "").includes(s), "el secreto se queda en la conexión"); assert.equal((await x.uno("select count(*)::int n from pg_class where relpersistence = 't'")).n, 0); };
@@ -45,7 +47,7 @@ async function crear() {
 test("con valores mal puestos no se toca nada: ni las extensiones, ni la función", async () => {
   assert.equal(guion.match(/^\s*create extension/gim), null, "ninguna extensión fuera del bloque que revisa los valores");
   const donde = (t) => { assert.equal(guion.split(t).length, 2, t); return guion.indexOf(t); };
-  assert.ok(donde("'create extension if not exists pg_net'") > donde("raise exception 'Falta la extensión supabase_vault"), "pg_net, después de revisar los valores"); assert.ok(donde("'create extension if not exists pg_cron'") > donde("if v_problema is null then\n"), "pg_cron, solo si el secreto es el de la función");
+  assert.ok(donde("'create extension if not exists pg_net'") > donde("'Falta la extensión supabase_vault"), "pg_net, después de revisar los valores"); assert.ok(donde("'create extension if not exists pg_cron'") > donde("if v_problema is null then\n"), "pg_cron, solo si el secreto es el de la función");
   const x = await crear(), antes = await x.foto(); await assert.rejects(x.correr(), /TU-PROYECTO/);
   for (const [u, s, m] of [["http://abc.supabase.co", A, /dirección/], ["https://abc.supabase.co.malo.com", A, /dirección/], ["https://abc.supabase.co/functions", A, /dirección/], [URL_A, "corto", /secreto/], [URL_A, "CAMBIA-ESTE-SECRETO", /secreto/], [URL_A, "a".repeat(20) + " " + "a".repeat(20), /secreto/], [URL_A, "ñ".repeat(40), /secreto/]]) await assert.rejects(x.correr(u, s), m, u + " " + s);
   assert.equal(await x.foto(), antes); assert.equal((await x.uno("select llamadas n from funcion")).n, 0);
@@ -71,7 +73,17 @@ test("con una programación que funciona, ningún fallo la cambia, la duplica ni
 });
 test("ejecutado a trozos no programa nada", async () => {
   const x = await crear(), antes = await x.foto(), [, segunda, tercera] = guion.replace(/execute 'create extension .*;/g, "").split(/^-- -+\n-- (?:3 y 4\.|Decir cómo)/m).map((t) => "-- " + t);
-  await assert.rejects(x.pg.exec(segunda), /archivo entero/); await x.pg.exec("rollback"); await assert.rejects(x.pg.exec(tercera), /archivo entero/); assert.equal(await x.foto(), antes);
+  const dice = async () => (await x.pg.exec(tercera)).at(-1).rows[0].resultado;
+  assert.match(await dice(), /^NO PROGRAMADA.*archivo entero/, "solo el final"); await x.pg.exec(segunda); assert.match(await dice(), /^NO PROGRAMADA.*archivo entero/, "sin la primera parte"); assert.equal(await x.foto(), antes);
+  await x.correr(URL_A, A); const buena = await x.foto(); await x.pg.exec(segunda); assert.match(await dice(), /^NO PROGRAMADA/, "ni con lo que quedó de una vez que salió bien"); assert.equal(await x.foto(), buena);
+});
+test("el secreto no sale en ningún mensaje, aunque se ponga en el sitio de la dirección o lo repita quien falla", async () => {
+  const x = await crear(); assert.equal(guion.match(/raise exception/g).length, 2, "solo los dos de dentro, que se recogen");
+  await assert.rejects(x.correr(A, C), (e) => /dirección/.test(e.message) && !e.message.includes(A)); await x.sinSecreto(C); await x.sinSecreto(A);
+  await x.admin("create or replace function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language plpgsql as $f$ begin raise exception 'averiado con %', headers; end $f$");
+  await assert.rejects(x.correr(URL_A, A), (e) => /averiado/.test(e.message) && !e.message.includes(A)); await x.sinSecreto(A);
+  // los dos valores, en un "select" y no en un bloque: es lo que hace que pg_stat_statements no los guarde
+  for (const v of ["https://TU-PROYECTO.supabase.co',", "'CAMBIA-ESTE-SECRETO'  "]) { const i = guion.indexOf(v), antes = guion.slice(0, i); assert.ok(i > 0 && antes.lastIndexOf("select set_config(") > antes.lastIndexOf(";"), v); }
 });
 test("primera instalación y segunda ejecución: cambia los datos, no duplica, quita las repetidas y reactiva", async () => {
   const x = await crear(), r = await x.correr(URL_A, A); assert.match(r.at(-1).rows[0].resultado, /Programada/);

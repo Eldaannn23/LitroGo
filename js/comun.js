@@ -63,7 +63,19 @@ const GR = (() => {
   const icono = (n, clase = "ico") => `<svg class="${clase}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
   /* ---------- Almacenamiento local seguro ---------- */
-  const leer = (k, def) => { try { const v = localStorage.getItem("gr_" + k); return v ? JSON.parse(v) : def; } catch { return def; } };
+  /* Lo guardado puede estar dañado o ser de otra versión. Un dato así no puede dejar la página sin funcionar: se usa el valor de siempre,
+     y de una lista solo se descartan los elementos que no valen. */
+  const esObjeto = (v) => !!v && typeof v === "object" && !Array.isArray(v), enNumero = (v) => typeof v === "number" && Number.isFinite(v);
+  const CON_SITIO = ["ultimoOrigen", "ultimaPosicion", "posicionIP"];
+  function comoDebe(k, v, def) {
+    if (CON_SITIO.includes(k)) return esObjeto(v) && enNumero(v.lat) && enNumero(v.lon) ? v : def;
+    if (Array.isArray(def)) return Array.isArray(v) ? v.filter(esObjeto) : def;
+    if (esObjeto(def)) return esObjeto(v) ? v : def;
+    if (typeof def === "number") return v !== "" && ["number", "string"].includes(typeof v) && Number.isFinite(Number(v)) ? Number(v) : def;
+    if (typeof def === "string") return typeof v === "string" ? v : def;
+    return v;
+  }
+  const leer = (k, def) => { try { const v = localStorage.getItem("gr_" + k); return v ? comoDebe(k, JSON.parse(v), def) : def; } catch { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem("gr_" + k, JSON.stringify(v)); } catch {} };
 
   /* IndexedDB para la caché del listado completo (son varios MB) */
@@ -591,7 +603,7 @@ const GR = (() => {
 
   /* ---------- Opiniones ---------- */
   const opiniones = {
-    todas: () => leer("opiniones", {}),
+    todas: () => Object.fromEntries(Object.entries(leer("opiniones", {})).filter(([, l]) => Array.isArray(l) && l.every(esObjeto))),
     de: (id) => opiniones.todas()[id] || [],
     anadir(id, o) { const t = opiniones.todas(); t[id] = [{ ...o, fecha: Date.now() }]; guardar("opiniones", t); }, // una por gasolinera, como en la cuenta
     quitar(id) { const t = opiniones.todas(); delete t[id]; guardar("opiniones", t); },
@@ -830,7 +842,7 @@ const GR = (() => {
 
   /* ---------- Repostajes ---------- */
   const repostajes = {
-    todos: () => leer("repostajes", []),
+    todos: () => leer("repostajes", []).filter((r) => enNumero(r.fecha) && enNumero(r.litros) && enNumero(r.importe)),
     guardar: (l) => guardar("repostajes", l),
     anadir(r) { const x = { ...r, id: nuevoId() }; repostajes.guardar([x, ...repostajes.todos()].sort((a, b) => b.fecha - a.fecha)); return x; },
     quitar(id) { repostajes.guardar(repostajes.todos().filter((r) => r.id !== id)); },

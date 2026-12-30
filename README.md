@@ -122,7 +122,7 @@ npm test
 | `revision` | Fallos encontrados al revisar juntos los PR 1 y 2 |
 | `cola` | La fila de sincronización: peticiones de más de 30 s, dos pestañas, cambios de cuenta, cortes, reintentos y respuestas que llegan tarde |
 | `auditoria` | Fallos de la auditoría final: fechas y precios iguales en la web y el servidor, topes, historial y programación |
-| `recuperacion` | Avisos que el navegador cancela o cambia, ubicaciones que llegan después de escribir una dirección y el globo del mapa cuando llegan las rutas |
+| `recuperacion` | Avisos que el navegador cancela o cambia, ubicaciones que llegan después de escribir una dirección el globo del mapa cuando llegan las rutas, y datos guardados dañados |
 | `guion-supabase` | Que el guion para un Supabase real funciona, contra el simulador |
 
 Para repetir las de la web en otra fecha, por ejemplo la noche del cambio de hora: `RELOJ=2026-10-25T00:30:00Z npm run test:web`.
