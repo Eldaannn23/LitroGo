@@ -14,43 +14,60 @@
     { id: "glp", nombre: "GLP", campo: "Precio Gases licuados del petróleo", idProducto: 17 },
   ];
 
-  const num = (s) => { if (s === undefined || s === null || s === "") return null; const n = parseFloat(String(s).replace(",", ".")); return isFinite(n) ? n : null; };
+  /* Número del Ministerio ("1,459"), entero o nada: "1,5abc" o "1.450,5" no se aprovechan a medias.
+     Estas reglas y las de la fecha son las mismas que en supabase/functions/importar-precios (se comparan en pruebas/auditoria.test.mjs). */
+  const num = (s) => { const t = String(s ?? "").trim(); return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",", ".")) : null; };
+  const texto = (s) => String(s ?? "").trim();
   const titulo = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase().replace(/(^|[\s,.(/-])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase());
 
   /** Convierte una estación del Ministerio. Devuelve null si no tiene una posición válida en España. */
   function normalizar(e) {
+    if (!e || typeof e !== "object") return null;
     const lat = num(e.Latitud), lon = num(e["Longitud (WGS84)"]);
-    if (!e.IDEESS || lat === null || lon === null || lat < 27 || lat > 44.5 || lon < -18.5 || lon > 4.6) return null;
+    if (!/^\d{1,10}$/.test(texto(e.IDEESS)) || lat === null || lon === null || lat < 27 || lat > 44.5 || lon < -18.5 || lon > 4.6) return null;
     const precios = {};
-    COMBUSTIBLES.forEach((c) => { const v = num(e[c.campo]); if (v > 0.2 && v < 9.999) precios[c.id] = v; });
+    COMBUSTIBLES.forEach((c) => { const v = Math.round((num(e[c.campo]) || 0) * 1000) / 1000; if (v > 0.2 && v < 9.999) precios[c.id] = v; });
     return {
-      id: String(e.IDEESS), rotulo: (e["Rótulo"] || "").trim() || "Sin marca", direccion: titulo(e["Dirección"]),
+      id: texto(e.IDEESS), rotulo: texto(e["Rótulo"]) || "Sin marca", direccion: titulo(e["Dirección"]),
       localidad: titulo(e.Localidad), municipio: titulo(e.Municipio), idMunicipio: e.IDMunicipio, idProvincia: e.IDProvincia,
-      provincia: titulo(e.Provincia), cp: e["C.P."], horario: e.Horario || "", tipoVenta: e["Tipo Venta"] || "", margen: e.Margen || "",
+      provincia: titulo(e.Provincia), cp: e["C.P."], horario: texto(e.Horario), tipoVenta: e["Tipo Venta"] || "", margen: e.Margen || "",
       lat, lon, precios,
     };
   }
 
   /** Convierte y valida una respuesta. Lanza un error si está incompleta: es mejor no enseñar nada que datos a medias. */
-  function leerListado(j, minimo = 1) {
+  function leerListado(j, minimo = 1, ahora = Date.now()) {
     const lista = j && j.ListaEESSPrecio;
     if (!Array.isArray(lista) || (j.ResultadoConsulta && j.ResultadoConsulta !== "OK")) throw new Error("Respuesta incompleta del Ministerio");
     const vistas = new Map();
-    lista.forEach((x) => { const e = normalizar(x); if (e) vistas.set(e.id, e); });
+    lista.forEach((x) => { const e = normalizar(x); if (e && !vistas.has(e.id)) vistas.set(e.id, e); });
     if (vistas.size < minimo) throw new Error(`Respuesta incompleta del Ministerio (${vistas.size} estaciones)`);
     const instante = instanteMinisterio(j.Fecha);
-    if (!instante) throw new Error("Respuesta del Ministerio sin fecha");
+    if (!instante) throw new Error("Respuesta del Ministerio sin fecha válida");
+    if (instante > ahora + 10 * 60000) throw new Error("Respuesta del Ministerio con fecha futura: " + j.Fecha); // diez minutos por si el reloj va atrasado
     return { fecha: j.Fecha, instante, estaciones: [...vistas.values()] };
   }
 
-  /** "29/12/2026 20:57:34" (hora de Madrid) → milisegundos, o null si no se entiende. */
+  /* Hora de pared de una zona, como si fuera UTC (Intl conoce los cambios de hora) */
+  const relojes = new Map();
+  function horaEn(zona, ms) {
+    if (!relojes.has(zona)) relojes.set(zona, new Intl.DateTimeFormat("en-GB", { timeZone: zona, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    const p = Object.fromEntries(relojes.get(zona).formatToParts(ms).map((x) => [x.type, +x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  }
+  /** "29/12/2026 20:57:34" (hora de Madrid) → milisegundos, o null si no se entiende o no existe.
+      Tiene que venir entera, con segundos, y el año entre 2000 y 2099 (Date.UTC convierte el 26 en 1926).
+      En marzo, de 02:00:00 a 02:59:59 no existe: el reloj salta a las 3. Se rechaza, no se interpreta como otra.
+      En la hora que se repite en octubre se toma la primera: un precio nunca parece más nuevo de lo que es. */
   function instanteMinisterio(txt) {
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(String(txt || "").trim());
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(String(txt ?? "").trim());
     if (!m) return null;
-    const [, d, mes, a, h = 0, mi = 0, s = 0] = m.map((x) => (x === undefined ? undefined : Number(x)));
-    const utc = Date.UTC(a, mes - 1, d, h, mi, s);
-    const enZona = (tz) => new Date(new Date(utc).toLocaleString("en-US", { timeZone: tz })).getTime();
-    return utc - (enZona("Europe/Madrid") - enZona("UTC"));
+    const [d, mes, a, h, mi, s] = m.slice(1).map(Number);
+    if (a < 2000 || a > 2099) return null;
+    const local = Date.UTC(a, mes - 1, d, h, mi, s), c = new Date(local);
+    if (c.getUTCFullYear() !== a || c.getUTCDate() !== d || c.getUTCMonth() !== mes - 1 || h > 23 || mi > 59 || s > 59) return null;
+    // Se prueban los dos desfases y solo vale el que, de vuelta a Madrid, da la misma hora
+    return [local - 7200000, local - 3600000].find((ms) => horaEn("Europe/Madrid", ms) === local) ?? null;
   }
 
   /** Antigüedad de los datos: "actual" (hasta 3 h), "retrasado" (hasta 24 h) o "antiguo". */
@@ -114,9 +131,11 @@
 
   /* ---------- Horarios ----------
      "L-V: 07:00-22:00; S: 08:00-14:00 y 16:00-20:00", "L-D: 24H"...
-     Devuelve true, false o null si el horario no se puede interpretar con seguridad. */
+     Devuelve true, false o null si el horario no se puede interpretar con seguridad.
+     "zona" es la de la gasolinera: en Canarias es una hora menos, mire quien mire. */
+  const zonaDe = (lat) => (lat < 30 ? "Atlantic/Canary" : "Europe/Madrid");
   const DIAS = ["L", "M", "X", "J", "V", "S", "D"];
-  function abierta(horario, ahora = new Date()) {
+  function abierta(horario, ahora = Date.now(), zona = "Europe/Madrid") {
     const h = String(horario || "").trim().toUpperCase();
     if (!h || /^L:/.test(h) && !h.includes(";")) return null; // "L: ..." a secas suele ser un horario mal rellenado
     const tramos = [];
@@ -135,7 +154,7 @@
       }
       for (let d = i; ; d = (d + 1) % 7) { tramos.push([d, horas]); if (d === f) break; }
     }
-    const hoy = (ahora.getDay() + 6) % 7, min = ahora.getHours() * 60 + ahora.getMinutes();
+    const alli = new Date(horaEn(zona, +ahora)), hoy = (alli.getUTCDay() + 6) % 7, min = alli.getUTCHours() * 60 + alli.getUTCMinutes();
     return tramos.some(([d, horas]) => horas.some(([a, b]) => (d === hoy && min >= a && min < b) || (d === (hoy + 6) % 7 && min + 1440 < b)));
   }
 
@@ -214,6 +233,6 @@
 
   globalThis.LitroCalc = {
     COMBUSTIBLES, num, titulo, normalizar, leerListado, instanteMinisterio, antiguedad, claveDia, distanciaKm, provinciasEn, PROVINCIAS,
-    costeReal, ahorro, abierta, tendencia, debeAvisar, mediana, porMarca, consumoReal, resumenRepostajes, oportunidad,
+    costeReal, ahorro, abierta, zonaDe, horaEn, tendencia, debeAvisar, mediana, porMarca, consumoReal, resumenRepostajes, oportunidad,
   };
 })();

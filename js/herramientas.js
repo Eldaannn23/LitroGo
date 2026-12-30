@@ -89,7 +89,7 @@
       const desde = o.nombre === "Tu ubicación" ? (o.porIP ? "tu ubicación aproximada" : "tu ubicación") : (o.direccionReal || o.nombre || "tu última búsqueda").split(",")[0];
       $("#c-origen").textContent = `Entre ${cerca.length} gasolineras con ${nomComb} a menos de ${radioUsado} km de ${desde}. ${GR.leer("calcHabitualManual", false) ? "" : "Como gasolinera habitual se usa el precio medio de la zona: cámbialo por el de la tuya. "}El desvío es la ida y vuelta hasta ella.`;
     };
-    const aplicar = () => { $("#c-barata").value = min.p.toFixed(3); $("#c-desvio").value = Math.round(km * 2 * 10) / 10; pintar(); calcularAhorro(); };
+    const aplicar = () => { $("#c-barata").value = min.p.toFixed(3); $("#c-desvio").value = Math.round(km * (minutos == null ? 1.3 : 1) * 2 * 10) / 10; /* sin ruta, la carretera se estima un 30 % más larga */ pintar(); calcularAhorro(); };
     aplicar();
     try {
       const rutas = await GR.distanciasCarretera(o, candidatas.map((x) => x.e));
@@ -120,8 +120,9 @@
   }
 
   /* ======================= FAVORITOS ======================= */
+  let turnoFav = 0;
   async function pintarFavoritos() {
-    const cont = $("#lista-favoritos");
+    const turno = ++turnoFav, cont = $("#lista-favoritos");
     const favs = GR.favoritos.todos();
     if (!favs.length) {
       cont.innerHTML = `<div class="vacio"><div class="icono-grande">${icono("estrella")}</div><h3>Aún no tienes favoritas</h3><p>En el buscador, pulsa "Favorita" en cualquier gasolinera para tenerla siempre a mano aquí.</p></div>`;
@@ -129,6 +130,7 @@
     }
     let actuales = null;
     try { actuales = (await precioDe(favs)).mapa; } catch {}
+    if (turno !== turnoFav) return; // mientras tanto se ha quitado una o han llegado otras de la cuenta
     const cuando = (f) => new Date(f.añadido || Date.now()).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
     const origen = GR.leer("ultimoOrigen", null);
     cont.innerHTML = favs.map((f) => {
@@ -142,7 +144,7 @@
       const dist = origen ? " · a " + fmtKm(GR.distanciaKm(origen.lat, origen.lon, f.lat, f.lon)) + " en línea recta de tu última búsqueda" : "";
       return `<div class="item">
         ${GR.logoHTML(f.rotulo, "grande")}
-        <div><h4>${esc(f.rotulo)} ${nota ? GR.estrellasHTML(nota) : ""}</h4><p>${esc(f.direccion)}, ${esc(f.municipio)}${dist}</p><div class="precios">${pills || `<span class="pill warn">${actuales ? "Ya no aparece en el listado oficial: puede haber cerrado" : "Sin precios disponibles"}</span>`}</div>
+        <div><h3>${esc(f.rotulo)} ${nota ? GR.estrellasHTML(nota) : ""}</h3><p>${esc(f.direccion)}, ${esc(f.municipio)}${dist}</p><div class="precios">${pills || `<span class="pill warn">${actuales ? "Ya no aparece en el listado oficial: puede haber cerrado" : "Sin precios disponibles"}</span>`}</div>
           ${!actuales && pills ? `<p class="nota-precio">Sin conexión con el Ministerio: son los precios del ${cuando(f)}, cuando la guardaste.</p>` : ""}</div>
         <div class="der">
           <a class="btn btn-maps btn-peq" href="${GR.urlMaps(f)}" target="_blank" rel="noopener">${icono("ruta")}Cómo llegar</a>
@@ -348,11 +350,11 @@
       b.disabled = true;
       try {
         if (b.dataset.on) await push.desactivar();
-        else { if ((await Notification.requestPermission()) !== "granted") throw new Error("Permite las notificaciones en el navegador para activarlos."); await push.activar(); }
+        else { b.textContent = "Activando…"; $("#push-estado").textContent = "Puede tardar hasta medio minuto."; if ((await Notification.requestPermission()) !== "granted") throw new Error("Permite las notificaciones en el navegador para activarlos."); await push.activar(); }
       } catch (err) { GR.toast("Avisos con la web cerrada", err.message, "alerta", 8000); }
       b.disabled = false; pintar();
     });
-    window.addEventListener("cambiosesion", pintar); pintar();
+    ["cambiosesion", "avisospush"].forEach((e) => window.addEventListener(e, pintar)); pintar();
   }
   function refrescarAlertas() {
     $("#a-est").innerHTML = opcionesEstaciones(GR.leer("histSel", null));
@@ -398,7 +400,9 @@
       if (!mejorAhora) { GR.toast("Sin precio actual", "No sabemos el precio de ahora, así que no podemos detectar una bajada. Inténtalo en unos minutos.", "error"); return; }
       a.objetivo = Math.round((mejorAhora - 0.001) * 1000) / 1000;
     }
-    if (!(a.objetivo > 0.2 && a.objetivo < 10)) { GR.toast("Precio no válido", "Indica un precio objetivo en euros por litro, por ejemplo 1,450.", "error"); return; }
+    if (!(a.objetivo > 0.2 && a.objetivo < 9.999)) { GR.toast("Precio no válido", "Indica un precio objetivo en euros por litro, por ejemplo 1,450.", "error"); return; }
+    const clave = (x) => [x.tipo, x.combustible, x.objetivo, x.estacionId || "", x.lat, x.lon, x.radio].join("|");
+    if (GR.alertas.todas().some((x) => clave(x) === clave(a))) { GR.toast("Ya tienes esa alerta", "No hace falta crearla otra vez.", "alerta"); return; }   // también un doble clic
     GR.alertas.anadir(a);
     GR.toast("Alerta creada", `Te avisaremos cuando ${GR.combustible(a.combustible).nombre} esté a ${fmtPrecio(a.objetivo)} €/L o menos.`, "ok");
     try { await GR.comprobarAlertas(); } catch {}
@@ -415,7 +419,7 @@
       const ir = r && r.cumple ? `<a class="btn btn-maps btn-peq" href="${GR.urlMaps(r.estacion)}" target="_blank" rel="noopener">${icono("ruta")}Ir</a>` : "";
       return `<div class="item">
         <span class="inicial" style="width:42px;height:42px;background:${r && r.cumple ? "var(--grad)" : "var(--grad-fria)"};color:${r && r.cumple ? "var(--sobre-acento)" : "#fff"}">${icono("bajada")}</span>
-        <div><h4>${GR.combustible(a.combustible).nombre} a ${fmtPrecio(a.objetivo)} €/L o menos</h4><p>${donde}${r && r.cumple ? " · " + esc(r.estacion.rotulo) + ", " + esc(r.estacion.municipio) : ""}</p><div class="precios">${estado}</div></div>
+        <div><h3>${GR.combustible(a.combustible).nombre} a ${fmtPrecio(a.objetivo)} €/L o menos</h3><p>${donde}${r && r.cumple ? " · " + esc(r.estacion.rotulo) + ", " + esc(r.estacion.municipio) : ""}</p><div class="precios">${estado}</div></div>
         <div class="der">${ir}<button class="btn btn-fantasma btn-peq" data-borrar="${esc(a.id)}" aria-label="Eliminar alerta">${icono("papelera")}</button></div></div>`;
     }).join("");
   }
@@ -447,12 +451,13 @@
         return;
       }
       const b = ev.target.querySelector('button[type="submit"]'); b.disabled = true;
+      let visible = true;
       try {
-        if (GR.nube?.configurada) await GR.nube.publicarOpinion(id, { nota: notaElegida, texto });
+        if (GR.nube?.configurada) visible = (await GR.nube.publicarOpinion(id, { nota: notaElegida, texto })) === "publicada";
         else GR.opiniones.anadir(id, { nombre, nota: notaElegida, texto });
         GR.guardar("nombre", nombre);
         $("#o-texto").value = ""; notaElegida = 0; pintarEstrellas();
-        GR.toast("Gracias por tu opinión", GR.nube?.configurada ? "Ya es pública." : "Se ha guardado en este dispositivo.", "ok");
+        GR.toast("Gracias por tu opinión", !visible ? "Se ha guardado, pero está pendiente de revisión porque otras personas la habían reportado." : GR.nube?.configurada ? "Ya es pública." : "Se ha guardado en este dispositivo.", "ok");
         pintarOpiniones();
       } catch (err) { GR.toast("No se ha publicado", err.message, "error", 8000); }
       b.disabled = false;
@@ -467,12 +472,19 @@
           GR.toast("Opinión borrada", "", "ok"); pintarOpiniones();
         } else {
           if (!GR.nube.usuario()) return GR.toast("Entra para reportar", "Necesitas una cuenta para avisar de una opinión inadecuada.", "alerta");
-          const motivo = prompt("¿Qué problema tiene esta opinión? (insultos, spam, datos personales...)");
-          if (!motivo?.trim()) return;
-          await GR.nube.reportarOpinion(b.dataset.id, motivo.trim().slice(0, 200));
-          GR.toast("Gracias por avisar", "Las opiniones con varios reportes se ocultan hasta revisarlas.", "ok");
+          const sel = document.createElement("select");
+          sel.className = "motivo-reporte"; sel.dataset.motivo = b.dataset.id; sel.setAttribute("aria-label", "Motivo del reporte");
+          sel.innerHTML = '<option value="">¿Qué problema tiene?</option><option value="spam">Publicidad o spam</option><option value="ofensiva">Insultos u ofensas</option><option value="falsa">Falsa o engañosa</option><option value="otra">Otro (datos personales...)</option>';
+          b.replaceWith(sel); sel.focus();
         }
       } catch (err) { GR.toast("No se pudo hacer", err.message, "error", 7000); }
+    });
+    $("#lista-opiniones").addEventListener("change", async (ev) => {
+      const sel = ev.target.closest("[data-motivo]"); if (!sel?.value) return;
+      sel.disabled = true;
+      try { await GR.nube.reportarOpinion(sel.dataset.motivo, sel.value); GR.toast("Gracias por avisar", "Las opiniones con varios reportes se ocultan hasta revisarlas.", "ok"); }
+      catch (err) { GR.toast("No se pudo hacer", err.message, "error", 7000); }
+      pintarOpiniones();
     });
     window.addEventListener("cambiosesion", pintarOpiniones);
     GR.mejorarSelector($("#o-est"));
@@ -522,7 +534,7 @@
     const caja = $("#tu-zona");
     if (u && caja) {
       const c = GR.combustible(u.combustible);
-      caja.innerHTML = `<div class="zona-cab"><div><span class="lbl">Tu última búsqueda</span><h3>${esc((u.nombre || "Tu zona").split(",").slice(0, 2).join(","))} · ${c.nombre}</h3></div><a class="btn btn-sec btn-peq" href="buscador.html">${icono("buscar")}Ver resultados</a></div>
+      caja.innerHTML = `<div class="zona-cab"><div><span class="lbl">Tu última búsqueda</span><h2>${esc((u.nombre || "Tu zona").split(",").slice(0, 2).join(","))} · ${c.nombre}</h2></div><a class="btn btn-sec btn-peq" href="buscador.html">${icono("buscar")}Ver resultados</a></div>
         <div class="zona-datos"><div><span>Más barata</span><b class="verde">${fmtPrecio(u.barata)} €/L</b><small>${esc(u.estacionBarata || "")}</small></div>
         <div><span>Media de la zona</span><b>${fmtPrecio(u.media)} €/L</b><small>${u.radio} km a la redonda</small></div>
         <div><span>Ahorro en 50 L</span><b class="acento">${fmtEuros((u.media - u.barata) * 50)}</b><small>frente a la media</small></div></div>`;
@@ -554,7 +566,7 @@
       const op = calc.oportunidad(l, c.id, { litros: p.deposito, consumo: p.consumo });
       if (!op || op.ahorro < 1) return;
       const e = op.estacion;
-      caja.innerHTML = `${GR.logoHTML(e.rotulo, "grande")}<div class="op-info"><span class="lbl">Oportunidad en tu última zona</span><h3>Ahorra ${fmtEuros(op.ahorro)} en tu próximo depósito</h3>
+      caja.innerHTML = `${GR.logoHTML(e.rotulo, "grande")}<div class="op-info"><span class="lbl">Oportunidad en tu última zona</span><h2>Ahorra ${fmtEuros(op.ahorro)} en tu próximo depósito</h2>
         <p>${esc(e.rotulo)}, ${esc(e.direccion)} (${esc(e.municipio)}): ${c.nombre} a <b>${fmtPrecio(op.precio)} €/L</b>. La media de ${op.n} gasolineras es ${fmtPrecio(op.media)} €/L.</p>
         <p class="ayuda">Llenando ${p.deposito} L y descontando el combustible del viaje, a unos ${fmtKm(e.km)}. Precios oficiales del ${esc(d.fecha.replace(/:\d\d$/, ""))}.</p></div>
         <a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, o)}" target="_blank" rel="noopener">${icono("ruta")}Cómo llegar</a>`;
@@ -586,12 +598,13 @@
     $("#cerca-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const t = $("#cerca-texto").value.trim(); if (!t) { $("#cerca-texto").focus(); return; }
+      const turno = ++turnoOrigen;
       $("#cerca-origen").innerHTML = '<span class="spinner peq"></span> Buscando la dirección...';
       try {
-        const r = await GR.geocodificar(t);
+        const r = await GR.geocodificar(t); if (turno !== turnoOrigen) return;
         if (!r.length) { GR.toast("No encontrada", "Prueba con otra dirección, una ciudad o un código postal.", "alerta"); pintarOrigenCerca(); return; }
         fijarOrigen({ lat: r[0].lat, lon: r[0].lon, nombre: r[0].nombre });
-      } catch { GR.toast("Sin conexión", "No se pudo buscar la dirección. Inténtalo de nuevo.", "alerta"); pintarOrigenCerca(); }
+      } catch { if (turno !== turnoOrigen) return; GR.toast("Sin conexión", "No se pudo buscar la dirección. Inténtalo de nuevo.", "alerta"); pintarOrigenCerca(); }
     });
     $("#cerca-lista").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-sel]"); if (!b) return;
@@ -635,13 +648,16 @@
     $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("mira")}</div><h3>¿Dónde estás?</h3><p>Pulsa "Usar mi ubicación" o escribe una dirección y te enseñamos las gasolineras más cercanas con su precio.</p></div>`;
   }
 
+  let turnoOrigen = 0; // lo último que ha pedido la persona manda sobre una respuesta que llega tarde
   async function ubicarme(pulsado, hayAlternativa = false) {
+    const turno = ++turnoOrigen;
     if (pulsado || !cerca.origen) $("#cerca-origen").innerHTML = '<span class="spinner peq"></span> Obteniendo tu ubicación...';
     try {
-      const p = await GR.pedirUbicacion({ forzar: pulsado });
+      const p = await GR.pedirUbicacion({ forzar: pulsado }); if (turno !== turnoOrigen) return;
       fijarOrigen({ lat: p.lat, lon: p.lon, nombre: "Tu ubicación", porIP: !!p.porIP, precision: p.precision });
       if (p.porIP && pulsado) GR.toast("Ubicación aproximada", "Te situamos por tu conexión a internet. Escribe tu dirección para afinar.", "alerta", 8000);
     } catch (err) {
+      if (turno !== turnoOrigen) return;
       if (pulsado) GR.toast("No se pudo obtener tu ubicación", err.message || "Escribe tu dirección.", "alerta", 9000);
       if (cerca.origen) pintarOrigenCerca();
       else if (!hayAlternativa) sinOrigen("No hemos podido saber dónde estás. Escribe una dirección para ver las gasolineras cercanas.");
@@ -677,7 +693,7 @@
     try { d = await GR.datosZona(o.lat, o.lon, Math.max(25, radio)); }
     catch {
       if (turno !== cerca.turno) return;
-      $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>No se pudieron descargar los precios</h3><p>El servicio del Ministerio no responde ahora mismo. Inténtalo en unos minutos.</p><p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="cerca-reintentar" type="button">Reintentar</button></p></div>`;
+      $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>No se pudieron descargar los precios</h3><p>El servicio del Ministerio no responde ahora mismo. Inténtalo en unos minutos. Si estás fuera de la Unión Europea, el Ministerio no admite la conexión.</p><p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="cerca-reintentar" type="button">Reintentar</button></p></div>`;
       $("#cerca-reintentar").onclick = () => calcularCerca(); $("#cerca-ayuda").textContent = ""; return;
     }
     if (turno !== cerca.turno) return;
@@ -766,7 +782,7 @@
     const pref = cerca.comb;
     const filas = GR.COMBUSTIBLES.filter((c) => est.some((e) => e.precios[c.id]));
     const minDe = (c) => Math.min(...est.map((e) => e.precios[c] || Infinity));
-    let h = '<div class="tabla-scroll"><table class="tabla-cmp"><thead><tr><th></th>';
+    let h = '<div class="tabla-scroll" role="region" aria-label="Tabla de precios" tabindex="0"><table class="tabla-cmp"><thead><tr><th></th>';
     est.forEach((e) => {
       const r = rutaDe(e);
       const dist = r ? `${fmtKm(r.km)} · ${Math.max(1, Math.round(r.min))} min` : origen ? fmtKm(GR.distanciaKm(origen.lat, origen.lon, e.lat, e.lon)) + " en línea recta" : "";
@@ -788,7 +804,7 @@
     const reales = est.map((e) => (e.precios[pref] && origen ? calc.costeReal({ precio: e.precios[pref], litros, kmIda: rutaDe(e)?.km ?? GR.distanciaKm(origen.lat, origen.lon, e.lat, e.lon) * 1.3, consumo }).total : null));
     const minReal = Math.min(...reales.filter((x) => x != null));
     if (origen) h += `<tr class="fila-total"><th>Coste real, con el viaje</th>${reales.map((v) => `<td class="${v != null && v === minReal && est.length > 1 ? "mejor" : ""}">${v != null ? fmtEuros(v) + (v > minReal ? `<small>+${fmtEuros(v - minReal)}</small>` : "") : "--"}</td>`).join("")}</tr>`;
-    h += `<tr><th>Horario</th>${est.map((e) => { const ab = calc.abierta(e.horario); return `<td class="txt">${ab === null ? "" : `<span class="abierta ${ab ? "si" : "no"}">${ab ? "Abierta ahora" : "Cerrada ahora"}</span><br>`}${esc(e.horario || "--")}</td>`; }).join("")}</tr>`;
+    h += `<tr><th>Horario</th>${est.map((e) => { const ab = GR.abiertaAhora(e); return `<td class="txt">${ab === null ? "" : `<span class="abierta ${ab ? "si" : "no"}">${ab ? "Abierta ahora" : "Cerrada ahora"}</span><br>`}${esc(e.horario || "--")}</td>`; }).join("")}</tr>`;
     h += `<tr><th></th>${est.map((e) => `<td><a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, origen)}" target="_blank" rel="noopener">${icono("ruta")}Cómo llegar</a></td>`).join("")}</tr>`;
     h += "</tbody></table></div>";
     cont.innerHTML = h;
@@ -813,7 +829,7 @@
     // marcas más baratas para el combustible elegido
     const c = GR.leer("combustible", "g95");
     const barras = barrasMarcas(calc.porMarca(cerca, c).slice(0, 8));
-    cont.innerHTML = `<div class="tabla-scroll"><table class="tabla-cmp tabla-zona"><thead><tr><th>Combustible</th><th>Más barata</th><th>Media</th><th>Más cara</th><th>Diferencia en 50 L</th><th>Estaciones</th></tr></thead><tbody>${filas}</tbody></table></div>
+    cont.innerHTML = `<div class="tabla-scroll" role="region" aria-label="Tabla de precios" tabindex="0"><table class="tabla-cmp tabla-zona"><thead><tr><th>Combustible</th><th>Más barata</th><th>Media</th><th>Más cara</th><th>Diferencia en 50 L</th><th>Estaciones</th></tr></thead><tbody>${filas}</tbody></table></div>
       <h3 class="sub-titulo">Marcas más baratas en tu zona · ${GR.combustible(c).nombre}</h3><p class="ayuda" style="margin-bottom:12px">Precio medio por marca, en €/L. Solo cuenta las gasolineras de tu radio de búsqueda.</p>${barras || '<p class="ayuda">No hay datos para este combustible.</p>'}`;
   }
 
@@ -866,10 +882,13 @@
 
     f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const litros = num("r-litros"), precio = num("r-precio"), importe = num("r-importe"), km = parseInt($("#r-km").value) || null, fecha = new Date($("#r-fecha").value).getTime();
+      // los mismos decimales y límites que la base de datos: si aquí vale, en la cuenta también
+      const red = (n, d) => Number(n.toFixed(d)), litros = red(num("r-litros"), 2), precio = red(num("r-precio"), 3), importe = red(num("r-importe"), 2), km = parseInt($("#r-km").value) || null, fecha = new Date($("#r-fecha").value).getTime();
       const mal = (t) => GR.toast("Revisa el repostaje", t, "error");
       if (!(litros > 0 && litros <= 500)) return mal("Los litros tienen que estar entre 0 y 500.");
-      if (!(precio > 0.2 && precio < 10)) return mal("El precio por litro no parece correcto.");
+      if (!(precio > 0.2 && precio < 9.999)) return mal("El precio por litro no parece correcto.");
+      if (importe > red(litros * precio * 1.01, 2) + 0.05) return mal("El importe no puede ser mayor que los litros por el precio.");
+      if (km && (km < 0 || km > 3000000)) return mal("Los kilómetros no parecen correctos.");
       if (!(importe > 0) || Math.abs(importe - litros * precio) > Math.max(2, litros * precio * 0.25)) return mal("El importe no cuadra con los litros y el precio.");
       if (!fecha || fecha > Date.now() + 60000) return mal("La fecha no puede ser futura.");
       const coche = $("#r-coche").value, mismos = GR.repostajes.todos().filter((r) => r.vehiculoId === coche && r.km);
@@ -916,7 +935,7 @@
     $("#r-csv").classList.toggle("oculto", !l.length);
     $("#lista-repostajes").innerHTML = l.length ? l.slice(0, 200).map((r) => `<div class="item">
         <span class="inicial" style="width:42px;height:42px">${icono("surtidor")}</span>
-        <div><h4>${fmtEuros(r.importe)} · ${r.litros.toLocaleString("es-ES")} L</h4><p>${new Date(r.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}${r.nombre ? " · " + esc(r.nombre) : ""}</p>
+        <div><h3>${fmtEuros(r.importe)} · ${r.litros.toLocaleString("es-ES")} L</h3><p>${new Date(r.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" })}${r.nombre ? " · " + esc(r.nombre) : ""}</p>
         <div class="precios"><span class="pill">${GR.combustible(r.combustible).nombre} <b>${fmtPrecio(r.precio)}</b></span>${r.km ? `<span class="pill">${r.km.toLocaleString("es-ES")} km</span>` : ""}${r.mediaZona ? `<span class="pill ${r.precio <= r.mediaZona ? "ok" : "warn"}">${r.precio <= r.mediaZona ? "Ahorraste" : "De más"} ${fmtEuros(Math.abs(r.mediaZona * r.litros - r.importe))}</span>` : ""}</div></div>
         <div class="der"><button type="button" class="btn btn-fantasma btn-peq" data-borrar="${esc(r.id)}" aria-label="Borrar repostaje">${icono("papelera")}</button></div></div>`).join("")
       : `<div class="vacio"><div class="icono-grande">${icono("surtidor")}</div><h3>Aún no hay repostajes</h3><p>Apunta el primero y verás tu gasto, tu consumo real y cuánto ahorras.</p></div>`;
@@ -951,13 +970,13 @@
     });
     $("#p-exportar").addEventListener("click", () => {
       const datosUsuario = {};
-      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("gr_")) datosUsuario[k.slice(3)] = JSON.parse(localStorage.getItem(k)); } } catch {}
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("gr_") && k !== "gr_nubeApartado") datosUsuario[k.slice(3)] = JSON.parse(localStorage.getItem(k)); } } catch {}
       descargarJSON("litrogo-mis-datos.json", { app: "LitroGo", exportado: new Date().toISOString(), datos: datosUsuario });
     });
     $("#p-borrar").addEventListener("click", async () => {
-      const conSesion = !!GR.nube?.usuario();
+      const conSesion = !!(GR.nube?.usuario() || GR.nube?.haySesion());
       if (!confirm(`Se borrarán de este dispositivo tus favoritos, alertas, repostajes, vehículos, opiniones y preferencias.${conSesion ? " También se cerrará la sesión; lo que ya esté en tu cuenta se conserva." : ""} No se puede deshacer. ¿Continuar?`)) return;
-      if (conSesion) await GR.nube.salir().catch(() => {});
+      if (conSesion) await GR.nube.salir({ forzar: true }).catch(() => {}); // ya lo ha confirmado: sin esto, algo sin subir dejaba la sesión y los avisos activos
       try { Object.keys(localStorage).filter((k) => k.startsWith("gr_") || k === "litrogo-sesion").forEach((k) => localStorage.removeItem(k)); } catch {}
       await GR.borrarCache();
       GR.toast("Datos borrados", "LitroGo vuelve a estar como recién instalado en este dispositivo.", "ok");
@@ -993,7 +1012,7 @@
     $("#garaje").innerHTML = GR.vehiculos.todos().map((v) => {
       const real = calc.consumoReal(rep.filter((r) => r.vehiculoId === v.id));
       return `<div class="item"><span class="inicial" style="width:42px;height:42px">${icono("coche")}</span>
-        <div><h4>${esc(GR.nombreCoche(v))} ${v.principal ? '<span class="pill ok">en uso</span>' : ""}</h4><p>${GR.combustible(v.combustible).nombre} · ${String(v.consumo).replace(".", ",")} L/100 km · depósito de ${v.deposito} L${real ? ` · consumo real ${real.toLocaleString("es-ES", { maximumFractionDigits: 1 })} L/100 km` : ""}</p></div>
+        <div><h3>${esc(GR.nombreCoche(v))} ${v.principal ? '<span class="pill ok">en uso</span>' : ""}</h3><p>${GR.combustible(v.combustible).nombre} · ${String(v.consumo).replace(".", ",")} L/100 km · depósito de ${v.deposito} L${real ? ` · consumo real ${real.toLocaleString("es-ES", { maximumFractionDigits: 1 })} L/100 km` : ""}</p></div>
         <div class="der">${v.principal ? "" : `<button type="button" class="btn btn-sec btn-peq" data-usar="${esc(v.id)}">Usar</button><button type="button" class="btn btn-fantasma btn-peq" data-quitar-coche="${esc(v.id)}" aria-label="Quitar ${esc(GR.nombreCoche(v))}">${icono("papelera")}</button>`}</div></div>`;
     }).join("");
   }
@@ -1064,7 +1083,8 @@
     });
     $("#nube-cambiar").addEventListener("click", () => { $("#f-nueva").classList.remove("oculto"); $("#n-pass").focus(); });
     $("#nube-sinc").addEventListener("click", async () => { msg2("Sincronizando..."); await nube.sincronizar(); });
-    $("#nube-salir").addEventListener("click", async () => { await nube.salir(); GR.toast("Sesión cerrada", "Tus datos siguen en tu cuenta y se han quitado de este dispositivo.", "ok"); setTimeout(() => location.reload(), 1200); });
+    $("#nube-salir").addEventListener("click", async () => { try { await nube.salir(); } catch (err) { if (!err.pendientes) return msg2(err.message, "error"); if (!confirm(err.message + " ¿Salir de todas formas?")) return msg2("No has salido: tus datos siguen en este dispositivo.", "error"); await nube.salir({ forzar: true }); }
+      GR.toast("Sesión cerrada", "Tus datos siguen en tu cuenta y se han quitado de este dispositivo.", "ok"); setTimeout(() => location.reload(), 1200); });
     $("#nube-exportar").addEventListener("click", async () => {
       try {
         descargarJSON("litrogo-mi-cuenta.json", await nube.exportar());
@@ -1097,7 +1117,14 @@
       const av = ev.detail?.avisos || [];
       msg2(av.length ? av.join(" ") : "Todo sincronizado con tu cuenta.", av.length ? "error" : "ok");
     });
-    window.addEventListener("recuperarcontrasena", () => { $("#f-nueva").classList.remove("oculto"); $("#nube-conectado").classList.remove("oculto"); $("#f-nueva").scrollIntoView({ block: "center" }); });
+    const elegirContrasena = () => { $("#f-nueva").classList.remove("oculto"); $("#nube-conectado").classList.remove("oculto"); $("#f-nueva").scrollIntoView({ block: "center" }); };
+    window.addEventListener("recuperarcontrasena", elegirContrasena); if (nube.porCambiar()) elegirContrasena();
+    // enlace del correo caducado o ya usado: Supabase vuelve con el error en la dirección
+    const vuelta = new URLSearchParams(location.hash.slice(1) || location.search);
+    if (vuelta.get("error_description") || vuelta.get("error_code")) {
+      msg(/expired|invalid/i.test(vuelta.get("error_code") + vuelta.get("error_description")) ? "El enlace del correo ha caducado o ya se había usado. Pide uno nuevo en \"He olvidado la contraseña\", o entra si tu cuenta ya está confirmada." : "No se pudo completar el enlace del correo. Pide uno nuevo.", "error");
+      history.replaceState(null, "", location.pathname);
+    }
     nube.iniciar().then((c) => { if (!c) { $("#nube-cargando").classList.add("oculto"); $("#nube-invitado").classList.remove("oculto"); msg("El servidor de cuentas no responde ahora mismo. Puedes seguir usando LitroGo sin cuenta: tus datos se guardan en este dispositivo.", "error"); } else pintar(); });
   }
 
@@ -1119,7 +1146,7 @@
     if ($("#o-est").value !== id) return;
     e = oficial || e;
     if (!e) return;
-    const ab = calc.abierta(e.horario);
+    const ab = GR.abiertaAhora(e);
     const h24 = /24H/i.test(e.horario || "");
     const venta = e.tipoVenta === "P" ? "Venta al público" : e.tipoVenta === "R" ? "Venta restringida (socios o clientes)" : "";
     const margen = e.margen === "D" ? "Margen derecho de la vía" : e.margen === "I" ? "Margen izquierdo de la vía" : "";

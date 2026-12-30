@@ -44,7 +44,7 @@ test("calculadora de ahorro", () => {
   assert.equal(C.ahorro({ habitual: 0, barata: 0, litros: 0, veces: 0, desvio: 0, consumo: 0 }).depositos, 0);
 });
 test("horarios publicados", () => {
-  const f = (dia, h, m = 0) => new Date(2026, 11, 28 + dia, h, m); // el 28/12/2026 es lunes
+  const f = (dia, h, m = 0) => Date.UTC(2026, 11, 28 + dia, h - 1, m); // el 28/12/2026 es lunes; en invierno Madrid es UTC+1
   assert.equal(C.abierta("L-D: 24H", f(0, 3)), true);
   const v = "L-V: 07:00-14:00 y 16:00-20:00; S: 08:00-14:00";
   assert.equal(C.abierta(v, f(0, 13, 59)), true); assert.equal(C.abierta(v, f(0, 15)), false);
@@ -85,3 +85,37 @@ test("repostajes: consumo real con parciales y ahorro solo donde hay media", () 
   const s = C.resumenRepostajes(r); cerca(s.ahorro, 4 - 1); assert.equal(s.conMedia, 2); cerca(s.precioMedio, 1.5); assert.equal(s.meses.length, 1);
 });
 test("día local, no UTC", () => assert.equal(C.claveDia(new Date(2026, 0, 5, 0, 30)), "2026-01-05"));
+test("fechas imposibles y cambios de hora", () => {
+  for (const x of ["31/02/2026 10:00:00", "99/99/2026 10:00:00", "00/01/2026 1:00:00", "29/02/2027 1:00:00", "29/12/2026 24:00:00", "29/12/2026 10:60:00"]) assert.equal(C.instanteMinisterio(x), null, x);
+  const casos = { "29/02/2028 1:00:00": Date.UTC(2028, 1, 29), "29/03/2026 01:30:00": Date.UTC(2026, 2, 29, 0, 30), "29/03/2026 03:30:00": Date.UTC(2026, 2, 29, 1, 30), "25/10/2026 01:30:00": Date.UTC(2026, 9, 24, 23, 30),
+    "25/10/2026 02:30:00": Date.UTC(2026, 9, 25, 0, 30), "25/10/2026 03:30:00": Date.UTC(2026, 9, 25, 2, 30) };
+  for (const [t, ms] of Object.entries(casos)) assert.equal(C.instanteMinisterio(t), ms, t);
+  // de 02:00:00 a 02:59:59 del último domingo de marzo no existe: se rechaza, sin convertirla en otra hora
+  for (const x of ["29/03/2026 02:00:00", "29/03/2026 02:30:00", "29/03/2026 2:59:59", "30/03/2025 02:30:00", "28/03/2027 02:15:00"]) assert.equal(C.instanteMinisterio(x), null, x);
+  assert.equal(C.instanteMinisterio("29/03/2026 01:59:59"), Date.UTC(2026, 2, 29, 0, 59, 59)); assert.equal(C.instanteMinisterio("29/03/2026 03:00:00"), Date.UTC(2026, 2, 29, 1, 0, 0));
+  assert.throws(() => C.leerListado({ Fecha: "29/03/2026 02:30:00", ResultadoConsulta: "OK", ListaEESSPrecio: [{ IDEESS: "1", Latitud: "40,4", "Longitud (WGS84)": "-3,7", "Precio Gasolina 95 E5": "1,5" }] }, 1, Date.UTC(2026, 2, 29, 2)), /sin fecha válida/);
+  // ida y vuelta, hora a hora, por los dos cambios de 2026
+  for (const d of [Date.UTC(2026, 2, 28, 12), Date.UTC(2026, 9, 24, 12)]) for (let h = 0; h < 30; h++) {
+    const ms = d + h * 3600000, t = new Date(C.horaEn("Europe/Madrid", ms)).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(.{8}).*/, "$3/$2/$1 $4"), r = C.instanteMinisterio(t);
+    assert.ok(r === ms || r === ms - 3600000 && t.startsWith("25/10/2026 02"), t);
+  }
+});
+test("fecha futura: no se acepta", () => {
+  const t = Date.UTC(2026, 11, 29, 10), j = { Fecha: "29/12/2026 13:00:00", ResultadoConsulta: "OK", ListaEESSPrecio: [{ IDEESS: "1", Latitud: "40,4", "Longitud (WGS84)": "-3,7", "Precio Gasolina 95 E5": "1,5" }] };
+  assert.throws(() => C.leerListado(j, 1, t), /futura/); assert.ok(C.leerListado(j, 1, t + 7200000));
+});
+test("horario con la hora de la gasolinera: Canarias va una hora por detrás", () => {
+  const t = Date.UTC(2026, 11, 29, 21, 30), h = "L-D: 07:00-22:00"; // 22:30 en Madrid, 21:30 en Canarias
+  assert.equal(C.abierta(h, t, C.zonaDe(40.4)), false); assert.equal(C.abierta(h, t, C.zonaDe(28.1)), true);
+});
+test("la función del servidor entiende las fechas igual que la web", async () => {
+  const { readFileSync } = await import("node:fs"), ts = readFileSync(new URL("../supabase/functions/importar-precios/index.ts", import.meta.url), "utf8");
+  const js = ts.slice(ts.indexOf("const enMadrid"), ts.indexOf("function convertir")).replace(/: (number|string|unknown)( \| null)?(?=[,)\s{])/g, "");
+  const f = new Function(js.replace(/\/\/.*$/gm, "") + "; return fechaMinisterio;")();
+  for (const x of ["29/12/2026 9:12:44", "01/07/2026 09:05:00", "31/02/2026 10:00:00", "29/03/2026 01:30:00", "29/03/2026 03:30:00", "29/03/2026 01:59:59", "29/03/2026 02:00:00", "29/03/2026 02:30:00", "29/03/2026 02:59:59", "29/03/2026 03:00:00", "30/03/2025 02:30:00", "28/03/2027 02:30:00", "28/03/2026 02:30:00", "25/10/2026 01:30:00", "25/10/2026 02:00:00", "25/10/2026 02:30:00", "25/10/2026 02:59:59", "25/10/2026 03:00:00", "25/10/2026 03:30:00", "26/10/2025 02:30:00", "24/10/2026 24:00:00", "", "ayer"]) {
+    const w = C.instanteMinisterio(x); assert.equal(f(x), w === null ? null : new Date(w).toISOString(), x);
+  }
+});
+test("un identificador que no sea un número se descarta: va dentro del HTML", () => {
+  assert.equal(C.normalizar({ IDEESS: '1" onclick="x', Latitud: "40,4", "Longitud (WGS84)": "-3,7" }), null); assert.equal(C.normalizar({ IDEESS: "123", Latitud: "40,4", "Longitud (WGS84)": "-3,7" }).id, "123");
+});

@@ -1,0 +1,74 @@
+# Pruebas con servicios de verdad: Ministerio, Photon, OSRM, los avisos de Google y la web publicada. No bloquean los PR: un servicio
+# de otros puede estar caído. Se lanzan a mano (Actions → Servicios externos → Run workflow) y los lunes, y eso solo funciona
+# cuando este archivo está en main; antes, subiendo una rama "comprobar/…". No usan secretos: las claves de los avisos se crean en cada ejecución y no se guardan.
+#
+# Un trabajo por servicio, independiente de los demás. Dentro de cada uno (servicio.yml): "Ejecutar", que en verde no certifica nada,
+# y "Comprobado", que solo sale en verde si se ha comprobado todo; en gris es NO COMPROBADA.
+#
+# Desde GitHub el Ministerio sale siempre NO COMPROBADO: solo admite conexiones desde la Unión Europea, y GitHub ejecuta en
+# Estados Unidos. Para comprobarlo de verdad, en un ordenador en España: npm run test:ministerio y npm run test:importacion.
+name: Servicios externos
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["comprobar/**"]
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: externos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
+
+jobs:
+  ministerio:
+    name: Ministerio
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Ministerio, orden: "test:ministerio" }
+
+  photon:
+    name: Photon
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Direcciones (Photon), orden: "test:photon" }
+
+  osrm:
+    name: OSRM
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Distancias por carretera (OSRM), orden: "test:osrm" }
+
+  importacion:
+    name: Importación real
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Importación con la lista real, orden: "test:importacion" }
+
+  push:
+    name: Google FCM
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Avisos push reales (Google FCM), orden: "test:push" }
+
+  publicada:
+    name: Web publicada
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Web publicada, orden: "test:publicada" }
+
+  # Aunque el código no cambie, se descubren fallos nuevos en las librerías
+  librerias:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --vulnerabilidades

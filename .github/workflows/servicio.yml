@@ -1,0 +1,52 @@
+# Prueba UN servicio de verdad. Lo llama servicios-externos.yml, una vez por servicio.
+# Cada llamada tiene su propio "resultado", que solo ve ella: no hay nada compartido que otro servicio pueda pisar, ni importa
+# cuál termine antes.
+#   "Ejecutar"     lanza las pruebas. En ROJO si el servicio responde y algo falla, si se cancela o si no llega a terminar.
+#                  En verde NO certifica nada: puede haber pruebas omitidas porque el servicio no responde.
+#   "Comprobado"   solo se ejecuta si TODAS las pruebas de ese servicio se han ejecutado y están aprobadas. Si no, sale en gris.
+name: Servicio externo
+
+on:
+  workflow_call:
+    inputs:
+      nombre: { type: string, required: true }
+      orden: { type: string, required: true } # de package.json
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
+
+jobs:
+  ejecutar:
+    name: Ejecutar (no certifica)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      resultado: ${{ steps.resumen.outputs.resultado }}
+    env:
+      NOMBRE: ${{ inputs.nombre }}
+      ORDEN: ${{ inputs.orden }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run "$ORDEN" 2>&1 | tee salida.txt
+      - id: resumen
+        if: always()
+        run: node .github/resumen.mjs "$NOMBRE" salida.txt ${{ job.status }} --externo
+
+  comprobado:
+    name: Comprobado
+    needs: ejecutar
+    if: ${{ !cancelled() && needs.ejecutar.result == 'success' && needs.ejecutar.outputs.resultado == 'aprobada' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      NOMBRE: ${{ inputs.nombre }}
+    steps:
+      - run: 'echo "$NOMBRE: todas las pruebas se han ejecutado con el servicio real y están aprobadas"'

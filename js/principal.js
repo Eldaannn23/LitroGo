@@ -32,9 +32,9 @@
   const LIBS = {
     leafletJS: ["leaflet@1.9.4/dist/leaflet.js", "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"],
     leafletCSS: ["leaflet@1.9.4/dist/leaflet.css", "sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"],
-    vectorialJS: ["maplibre-gl@4.7.1/dist/maplibre-gl.js", "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"],
-    vectorialCSS: ["maplibre-gl@4.7.1/dist/maplibre-gl.css", "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"],
-    unionJS: ["@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js", "sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+"],
+    vectorialJS: ["maplibre-gl@5.24.2/dist/maplibre-gl.js", "sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF"],
+    vectorialCSS: ["maplibre-gl@5.24.2/dist/maplibre-gl.css", "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"],
+    unionJS: ["@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js", "sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS"],
   };
   function cargarLib(cdn, [ruta, firma]) {
     return new Promise((ok, mal) => {
@@ -189,17 +189,18 @@
   function pintarMapa(ajustarVista = true) {
     if (modoGoogle) { centrarGoogle(); return; }
     if (!mapa) return;
+    const conGlobo = marcadores.get(estado.seleccionado)?.isPopupOpen(); // si se repinta con un globo abierto, se vuelve a abrir
     capaMarcadores.clearLayers(); marcadores.clear();
     if (marcadorYo) marcadorYo.remove();
     if (circulo) circulo.remove();
     if (!estado.origen) return;
     const o = estado.origen;
     marcadorYo = L.marker([o.lat, o.lon], {
-      draggable: true, zIndexOffset: 2000,
+      draggable: true, zIndexOffset: 2000, title: "Tu punto de búsqueda",
       icon: L.divIcon({ className: "", html: '<div class="yo"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
     }).bindTooltip("Tu punto de búsqueda. Arrástralo si no está bien situado.").addTo(mapa);
     marcadorYo.on("dragend", () => {
-      const p = marcadorYo.getLatLng();
+      const p = marcadorYo.getLatLng(); olvidarUbicacion();
       buscarDesde({ lat: p.lat, lon: p.lng, nombre: "Punto elegido en el mapa", exacto: true }, true);
     });
     circulo = L.circle([o.lat, o.lon], { radius: estado.radio * 1000, color: GR.colorTema("--acento") || "#00b86b", weight: 1.5, opacity: 0.6, fillOpacity: 0.04, dashArray: "6 6", interactive: false }).addTo(mapa);
@@ -214,6 +215,7 @@
       m.addTo(capaMarcadores);
       marcadores.set(e.id, m);
     });
+    if (conGlobo && !ajustarVista) marcadores.get(estado.seleccionado)?.openPopup();
     if (!ajustarVista) return;
     if (visibles().length) {
       const b = L.latLngBounds(visibles().slice(0, 25).map((e) => [e.lat, e.lon]).concat([[o.lat, o.lon]]));
@@ -226,7 +228,7 @@
     : `${fmtKm(e.distancia)} en línea recta`;
 
   function popupHTML(e) {
-    return `<div class="pop"><h4 class="pop-marca">${GR.logoHTML(e.rotulo, "mini")}${esc(e.rotulo)}</h4><p>${esc(e.direccion)}, ${esc(e.municipio)}<br>${textoDistancia(e)}</p>
+    return `<div class="pop"><h3 class="pop-marca">${GR.logoHTML(e.rotulo, "mini")}${esc(e.rotulo)}</h3><p>${esc(e.direccion)}, ${esc(e.municipio)}<br>${textoDistancia(e)}</p>
       <div class="precio ${nivel(e.precio)}">${fmtPrecio(e.precio)} <small>€/L</small></div>
       <a class="btn btn-maps btn-peq" href="${GR.urlMaps(e, estado.origen)}" target="_blank" rel="noopener">${icono("ruta")}Abrir en Google Maps</a></div>`;
   }
@@ -261,8 +263,11 @@
     $("#f-marca").innerHTML = '<option value="">Todas las marcas</option>' + [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([m, c]) => `<option value="${esc(m)}" ${m === estado.marca ? "selected" : ""}>${esc(m)} (${c})</option>`).join("");
   }
+  /* Las de venta restringida (cooperativas, flotas) se enseñan marcadas, pero no cuentan como "la más
+     barata" ni en la media: la mayoría de la gente no puede repostar en ellas. */
+  const publicas = (l) => { const p = l.filter((e) => e.tipoVenta !== "R"); return p.length ? p : l; };
   /** Resultados después de aplicar los filtros de marca y horario. */
-  const visibles = () => estado.resultados.filter((e) => (!estado.marca || e.rotulo.toUpperCase() === estado.marca) && (!estado.soloAbiertas || GR.calc.abierta(e.horario) === true));
+  const visibles = () => estado.resultados.filter((e) => (!estado.marca || e.rotulo.toUpperCase() === estado.marca) && (!estado.soloAbiertas || GR.abiertaAhora(e) === true));
 
   /* ---------- Datos ---------- */
   async function buscarDesde(origen, mantenerVista = false) {
@@ -281,9 +286,9 @@
 
   function pintarFallo(err) {
     const fuera = err.message === "FUERA_DE_ESPANA";
-    estado.resultados = []; pintarStats([]); pintarMapa();
+    estado.resultados = []; estado.faltan = []; pintarFaltan(); pintarStats([]); pintarMapa();
     $("#lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("info")}</div><h3>${fuera ? "Ese punto está fuera de España" : "No se pudieron descargar los precios"}</h3>
-      <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos."}</p>
+      <p>${fuera ? "LitroGo usa los precios oficiales de España. Escribe una dirección española para ver sus gasolineras." : "El servicio del Ministerio no responde ahora mismo o no tienes conexión. No enseñamos precios antiguos como si fueran de ahora: inténtalo de nuevo en unos minutos. Si estás fuera de la Unión Europea, el Ministerio no admite la conexión."}</p>
       ${fuera ? "" : '<p style="margin-top:14px"><button class="btn btn-sec btn-peq" id="reintentar" type="button">Reintentar</button></p>'}</div>`;
     $("#cuenta").textContent = fuera ? "Sin resultados" : "Error al cargar";
     const b = $("#reintentar"); if (b) b.onclick = () => buscarDesde(estado.origen);
@@ -305,7 +310,7 @@
   async function calcular(mantenerVista = false) {
     const turno = ++turnoCalculo, o = estado.origen, c = estado.combustible, radio = estado.radio;
     let dat;
-    try { dat = await GR.datosZona(o.lat, o.lon, radio); }
+    try { dat = await GR.datosZona(o.lat, o.lon, radio, { parcial: true }); }
     catch (err) { console.warn("Precios:", err.message); if (turno === turnoCalculo) pintarFallo(err); return; }
     if (turno !== turnoCalculo) return; // mientras tanto se ha elegido otro punto, combustible o radio
     const lista = [];
@@ -317,8 +322,8 @@
     // las rutas ya calculadas solo valen si el punto de partida es el mismo
     if (mantenerVista && origenRutas === o.lat + "," + o.lon) { const antes = new Map(estado.resultados.map((e) => [e.id, e.ruta])); lista.forEach((e) => { e.ruta = antes.get(e.id) || null; }); }
     if (!mantenerVista) estado.mostrar = 40;
-    estado.resultados = lista;
-    const precios = lista.map((e) => e.precio).sort((a, b) => a - b);
+    estado.resultados = lista; estado.faltan = dat.faltan;
+    const precios = publicas(lista).map((e) => e.precio).sort((a, b) => a - b);
     estado.cortes = [precios[Math.floor(precios.length / 3)] ?? 0, precios[Math.floor((precios.length * 2) / 3)] ?? 0];
     estado.media = precios.length ? precios.reduce((s, p) => s + p, 0) / precios.length : null;
     ordenar(); pintarMarcas(); pintarStats(precios); pintarLista(); pintarMapa(!mantenerVista); guardarResumen(precios);
@@ -371,7 +376,7 @@
 
   function guardarResumen(precios) {
     if (!precios.length) return;
-    const barata = estado.resultados.reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
+    const barata = publicas(estado.resultados).reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
     GR.guardar("ultimaBusqueda", {
       combustible: estado.combustible, barata: precios[0], media: estado.media, cara: precios[precios.length - 1],
       estacionBarata: barata.rotulo + " - " + barata.municipio, distanciaBarata: kmDe(barata),
@@ -384,7 +389,7 @@
 
   /* ---------- Pintado ---------- */
   function pintarStats(precios) {
-    const r = estado.resultados;
+    const r = publicas(estado.resultados);
     if (!r.length) { ["barata", "media", "cerca", "ahorro"].forEach((k) => { $("#st-" + k).textContent = "--"; $(`#st-${k}-d`).textContent = ""; }); return; }
     const barata = r.reduce((m, e) => (e.precio < m.precio || (e.precio === m.precio && kmDe(e) < kmDe(m)) ? e : m));
     const cerca = r.reduce((m, e) => (kmDe(e) < kmDe(m) ? e : m));
@@ -406,7 +411,7 @@
     const fav = GR.favoritos.es(e.id);
     const nota = GR.opiniones.media(e.id);
     const etiqueta = i === 0 ? { precio: "La más barata", distancia: "La más cercana", real: "La que menos cuesta" }[estado.orden] : "";
-    const ab = GR.calc.abierta(e.horario), k = coste(e);
+    const ab = GR.abiertaAhora(e), k = coste(e);
     return `<article class="tarjeta ${estado.seleccionado === e.id ? "sel" : ""}" data-id="${e.id}" style="--i:${Math.min(i % 40, 10)}">
       ${etiqueta ? `<span class="insignia">${etiqueta}</span>` : ""}
       <div>
@@ -434,7 +439,18 @@
     </article>`;
   }
 
+  /* Si ha fallado alguna provincia vecina se dice: la lista puede no estar completa */
+  function pintarFaltan() {
+    document.getElementById("aviso-provincias")?.remove();
+    const n = estado.faltan?.length; if (!n) return;
+    const el = document.createElement("div"); el.id = "aviso-provincias"; el.className = "aviso-datos aviso-lista"; el.setAttribute("role", "status");
+    el.innerHTML = `${icono("info")}<span>No se han podido descargar los precios de ${n === 1 ? "una provincia vecina" : n + " provincias vecinas"}: puede faltar alguna gasolinera, quizá más barata. <button type="button" class="enlace">Reintentar</button></span>`;
+    el.querySelector("button").onclick = () => calcular(true);
+    $("#lista").before(el);
+  }
+
   function pintarLista() {
+    pintarFaltan();
     const r = visibles(), l = $("#lista"), todos = estado.resultados.length;
     $("#cuenta").textContent = `${r.length}${r.length !== todos ? ` de ${todos}` : ""} ${todos === 1 ? "gasolinera" : "gasolineras"} · ${GR.combustible(estado.combustible).nombre}`;
     if (!r.length && todos) {
@@ -488,7 +504,7 @@
     document.querySelectorAll(".marcador").forEach((m) => m.classList.toggle("sel", m.dataset.id === id));
     if (modoGoogle) { centrarGoogle(estado.resultados.find((e) => e.id === id)); return; }
     const m = marcadores.get(id);
-    if (m && desdeLista && mapa) { mapa.flyTo(m.getLatLng(), Math.max(mapa.getZoom(), 15), { duration: 0.6 }); setTimeout(() => m.openPopup(), 650); }
+    if (m && desdeLista && mapa) { mapa.flyTo(m.getLatLng(), Math.max(mapa.getZoom(), 15), { duration: 0.6 }); setTimeout(() => { if (estado.seleccionado === id) marcadores.get(id)?.openPopup(); }, 650); } // el de ese momento: puede haberse repintado
     if (!desdeLista) {
       let t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`);
       if (!t) { const idx = visibles().findIndex((e) => e.id === id); if (idx >= 0) { estado.mostrar = idx + 10; pintarLista(); t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`); } }
@@ -498,15 +514,16 @@
 
   /* ---------- Ubicación y dirección ---------- */
   let turnoUbicacion = 0;
+  const botonUbicacion = (buscando) => { const b = $("#btn-ubicacion"); b.disabled = buscando; b.lastChild.textContent = buscando ? " Localizando..." : " Mi ubicación"; };
+  /** La persona ha elegido otro punto: la posición o la dirección que estuviera en camino ya no vale. */
+  const olvidarUbicacion = () => { botonUbicacion(false); return ++turnoUbicacion; };
   function avisarImprecisa(p) {
     if (p.bloqueada) GR.toast("Ubicación bloqueada en el navegador", "Te situamos de forma aproximada por tu conexión a internet. Para usar la exacta, pulsa el icono que hay a la izquierda de la dirección de la página, permite la ubicación y recarga.", "alerta", 12000);
     else if (p.porIP) GR.toast("Ubicación aproximada", "Tu navegador no nos ha dado la ubicación exacta, así que te situamos por tu conexión a internet. Escribe tu dirección o arrastra el punto azul del mapa para afinar.", "alerta", 9000);
     else if (p.precision > 1500) GR.toast("Ubicación aproximada", `Tu navegador solo sabe dónde estás con un margen de ${fmtKm(p.precision / 1000)}. Para distancias exactas escribe tu dirección o arrastra el punto azul del mapa.`, "alerta", 9000);
   }
   async function usarUbicacion(forzar = false) {
-    const b = $("#btn-ubicacion"), turno = ++turnoUbicacion;
-    const listo = () => { if (turno === turnoUbicacion) { b.disabled = false; b.lastChild.textContent = " Mi ubicación"; } };
-    b.disabled = true; b.lastChild.textContent = " Localizando...";
+    const turno = ++turnoUbicacion; botonUbicacion(true);
     // Si el navegador tarda, se empieza con la posición aproximada y, cuando llega la buena, se actualiza sola
     const alMejorar = (mejor) => {
       const o = estado.origen;
@@ -518,12 +535,14 @@
     try {
       p = await GR.pedirUbicacion({ forzar: forzar === true, alMejorar });
     } catch (err) {
-      listo();
+      if (turno !== turnoUbicacion) return;
+      botonUbicacion(false);
       GR.toast("No pudimos obtener tu ubicación", err.message + " Mientras tanto, puedes escribir tu dirección.", "error", 12000);
       $("#direccion").focus();
       return;
     }
-    listo();
+    if (turno !== turnoUbicacion) return; // ha escrito una dirección o ha encendido el radar mientras tanto
+    botonUbicacion(false);
     GR.guardar("prefUbicacion", "si");
     $("#direccion").value = "";
     if (!p.provisional) avisarImprecisa(p);
@@ -565,16 +584,20 @@
   }
   function refrescarRadar() {
     const o = estado.origen;
-    const l = visibles(), mejor = l.length ? l.reduce((m, e) => (coste(e).total < coste(m).total ? e : m)) : null;
+    const l = publicas(visibles()), mejor = l.length ? l.reduce((m, e) => (coste(e).total < coste(m).total ? e : m)) : null;
     pintarRadar(mejor ? `${icono("mira")}<span>La que menos te cuesta ahora: <b>${esc(mejor.rotulo)}</b>, ${fmtPrecio(mejor.precio)} €/L a ${fmtKm(mejor.ruta ? mejor.ruta.km : mejor.distancia)}. <a href="${GR.urlMaps(mejor, o)}" target="_blank" rel="noopener">Cómo llegar</a></span>` : "No hay gasolineras en el radio elegido.");
   }
   btnRadar.addEventListener("click", async () => {
     if (vigia !== null) return pararRadar();
     if (!navigator.geolocation) return GR.toast("Radar no disponible", "Tu navegador no permite obtener la ubicación.", "error");
-    turnoUbicacion++;
+    olvidarUbicacion();
     vigia = navigator.geolocation.watchPosition(pasoRadar, (e) => { if (e.code === 1) pararRadar("El navegador tiene bloqueada la ubicación para esta web. Permítela y vuelve a activar el radar."); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
     pintarRadar();
-    try { bloqueoPantalla = await navigator.wakeLock?.request("screen"); } catch {}
+    const este = vigia;
+    try {
+      const b = await navigator.wakeLock?.request("screen");
+      if (vigia === este) bloqueoPantalla = b; else b?.release(); // se ha parado antes de que el navegador contestara
+    } catch {}
   });
   window.addEventListener("pagehide", () => pararRadar());
 
@@ -598,7 +621,7 @@
   sug.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     const s = sugeridas[+b.dataset.i];
-    pararRadar(); turnoUbicacion++;
+    pararRadar(); olvidarUbicacion();
     $("#direccion").value = s.nombre.split(",").slice(0, 3).join(",");
     sug.classList.add("oculto");
     buscarDesde({ ...s, exacto: true });
@@ -618,12 +641,12 @@
     sug.classList.add("oculto");
     const q = $("#direccion").value.trim();
     if (!q) { if (estado.origen) calcular(); else usarUbicacion(); return; }
-    pararRadar(); turnoUbicacion++;
+    pararRadar(); const turno = olvidarUbicacion();
     try {
-      const r = await GR.geocodificar(q);
+      const r = await GR.geocodificar(q); if (turno !== turnoUbicacion) return;
       if (!r.length) { GR.toast("Dirección no encontrada", "Prueba con otra dirección, ciudad o código postal.", "error"); return; }
       buscarDesde({ ...r[0], exacto: true });
-    } catch { GR.toast("Error de búsqueda", "No se pudo localizar la dirección. Revisa tu conexión.", "error"); }
+    } catch { if (turno === turnoUbicacion) GR.toast("Error de búsqueda", "No se pudo localizar la dirección. Revisa tu conexión.", "error"); }
   });
 
   /* ---------- Ventana de ubicación ---------- */

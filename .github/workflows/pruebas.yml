@@ -1,0 +1,165 @@
+# Las pruebas OBLIGATORIAS: se ejecutan en cada PR y al cambiar main. No usan claves ni servicios como el del Ministerio: si algo
+# sale en rojo, es del código o de sus librerías. Fallidas, omitidas, canceladas o sin ejecutar: todo lo que no es aprobado, en rojo.
+# También en las ramas "comprobar/…": sirven para probar un código en GitHub antes de escribir su informe (README, «El informe»).
+# Las pruebas con servicios reales están en servicios-externos.yml y no se lanzan en los PR.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main, "comprobar/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
+
+jobs:
+  pruebas:
+    name: npm test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0, persist-credentials: false } # todo el historial: se buscan secretos también en él
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "npm test" salida.txt ${{ job.status }}
+
+  tipos:
+    name: npm run test:tipos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:tipos 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "Tipos" salida.txt ${{ job.status }} --orden
+
+  enlaces:
+    name: Enlaces y archivos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - run: npm run test:enlaces 2>&1 | tee salida.txt # no necesita instalar nada
+      - if: always()
+        run: node .github/resumen.mjs "Enlaces y archivos" salida.txt ${{ job.status }}
+
+  seguridad:
+    name: Seguridad
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:seguridad 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "Seguridad" salida.txt ${{ job.status }}
+
+  librerias:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit 2>&1 | tee salida.txt
+      - if: always()
+        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --vulnerabilidades
+
+  # Que pruebas/RESULTADOS.md sea de este código y no de otro. Solo en los PR: es lo que se revisa antes de fusionar
+  informe:
+    name: RESULTADOS.md es de este código
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0, persist-credentials: false } # la rama, no la mezcla con main; con el historial, para mirar el commit que dice el informe
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - run: npm run test:informe 2>&1 | tee salida.txt # no necesita instalar nada
+      - if: always()
+        run: node .github/resumen.mjs "RESULTADOS.md es de este código" salida.txt ${{ job.status }} --orden
+
+  migraciones:
+    name: Migraciones, permisos y concurrencia (PostgreSQL ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # las dos que usa Supabase y la última. Con la firma de la imagen: la etiqueta "15" cambia de contenido
+          - { version: 15, firma: "sha256:5d4ebd8c2a83b1322d09de54bbc5cf9aa452dad0437209204f6410603599b538" }
+          - { version: 17, firma: "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57" }
+          - { version: 18, firma: "sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc" }
+    services:
+      postgres:
+        image: postgres@${{ matrix.firma }}
+        env: { POSTGRES_PASSWORD: prueba } # servidor desechable de esta ejecución
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:postgres 2>&1 | tee salida.txt
+        env: { PG_PRUEBAS: "postgres://postgres:prueba@localhost:5432/postgres" }
+      - name: La firma de la imagen es de la versión que dice el nombre
+        run: 'grep "^Base de datos: PostgreSQL ${{ matrix.version }}\." salida.txt'
+      - if: always()
+        run: node .github/resumen.mjs "PostgreSQL ${{ matrix.version }} (no es Supabase)" salida.txt ${{ job.status }}
+
+  extensiones:
+    name: Programación con pg_cron, pg_net y Vault (base de Supabase ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # la imagen oficial de la base de datos de Supabase, fijada. No es un proyecto de Supabase
+          - { version: 15.20.0.013, firma: "sha256:425374cb5f6a7a14a7aaf1b02ea6012e7ecd6c04160de8a14cbac90e5f614feb" }
+          - { version: 17.12.0.013, firma: "sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Arrancar la base
+        run: |
+          docker run -d --name base --network host -e POSTGRES_PASSWORD=prueba "supabase/postgres@${{ matrix.firma }}"
+          for i in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' base)" = healthy ] && exit 0; sleep 2; done
+          docker logs base | tail -50; exit 1
+      - run: npm run test:extensiones 2>&1 | tee salida.txt
+        env: { PG_SUPABASE: "postgres://postgres:prueba@127.0.0.1:5432/postgres" }
+      - if: failure()
+        run: docker logs base 2>&1 | tail -80
+      - if: always()
+        run: node .github/resumen.mjs "Extensiones de Supabase ${{ matrix.version }} (no es un proyecto real)" salida.txt ${{ job.status }}

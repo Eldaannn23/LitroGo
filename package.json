@@ -5,14 +5,33 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"pruebas/*.test.mjs\"",
-    "test:api": "node --test pruebas/api-real.test.mjs",
-    "test:funcion": "node --test pruebas/funcion-importar.test.mjs",
-    "test:web": "node --test pruebas/web.test.mjs pruebas/sincronizacion.test.mjs"
+    "test:enlaces": "node --test pruebas/estatico.test.mjs",
+    "test:seguridad": "node --test pruebas/seguridad.test.mjs",
+    "test:web": "node --test pruebas/web.test.mjs pruebas/sincronizacion.test.mjs",
+    "test:api": "node --test pruebas/con-internet/ministerio.test.mjs pruebas/con-internet/photon.test.mjs pruebas/con-internet/osrm.test.mjs",
+    "test:ministerio": "node --test pruebas/con-internet/ministerio.test.mjs",
+    "test:photon": "node --test pruebas/con-internet/photon.test.mjs",
+    "test:osrm": "node --test pruebas/con-internet/osrm.test.mjs",
+    "test:importacion": "node --test pruebas/con-internet/importacion-real.test.mjs",
+    "test:supabase": "node --test pruebas/con-internet/supabase.test.mjs",
+    "test:publicada": "node --test pruebas/con-internet/publicada.test.mjs",
+    "test:push": "node --test pruebas/con-internet/push.test.mjs",
+    "test:postgres": "node --test --test-concurrency=2 pruebas/postgres/concurrencia.test.mjs pruebas/importacion.test.mjs pruebas/base-datos.test.mjs pruebas/auditoria.test.mjs pruebas/turnos.test.mjs",
+    "test:extensiones": "node --test pruebas/extensiones/programar.test.mjs",
+    "test:informe": "node pruebas/informe.mjs comprobar",
+    "test:tipos": "deno check --no-lock supabase/functions/importar-precios/index.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@maplibre/maplibre-gl-leaflet": "0.1.4",
+    "@supabase/supabase-js": "2.121.0",
+    "@types/node": "24.19.5",
     "deno": "^2.9.10",
-    "playwright-core": "^1.66.1"
+    "leaflet": "1.9.4",
+    "maplibre-gl": "5.24.2",
+    "pg": "^8.23.1",
+    "playwright-core": "^1.66.1",
+    "web-push": "3.6.7"
   },
   "allowScripts": {
     "deno@2.9.10": true

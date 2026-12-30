@@ -1,8 +1,7 @@
-// Revisiones del código sin abrir el navegador: enlaces, identificadores, secretos, CSP, contraste y SEO.
+// Revisiones del código sin abrir el navegador: enlaces, archivos, identificadores, contraste y SEO.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 
 process.chdir(new URL("..", import.meta.url).pathname.replace(/^\/([A-Z]:)/i, "$1"));
 const leer = (f) => readFileSync(f, "utf8");
@@ -28,21 +27,6 @@ test("identificadores únicos, etiquetas con su campo e ids que usa el código",
   }
   for (const id of usados("js/principal.js")) assert.ok(leer("buscador.html").includes(`id="${id}"`) || generados.includes(`id="${id}"`), "buscador sin #" + id);
   for (const id of usados("js/herramientas.js")) assert.ok(todas.includes(`id="${id}"`) || generados.includes(`id="${id}"`), "ninguna página tiene #" + id);
-});
-test("sin código en línea y con política de contenido en todas las páginas", () => {
-  for (const f of paginas) {
-    const h = leer(f);
-    assert.ok(!/<script(?![^>]*(src=|application\/ld\+json))/.test(h), f + " tiene un script en línea");
-    assert.ok(!/\son\w+="/.test(h), f + " tiene manejadores en línea");
-  }
-  for (const f of completas) assert.match(leer(f), /Content-Security-Policy" content="default-src 'self'; script-src 'self' (?!.*unsafe-inline[^;]*;.*script)/, f);
-  for (const f of ["js/comun.js", "js/ui.js", "js/herramientas.js", "js/principal.js", "js/nube.js"]) assert.ok(!/\beval\(|new Function|document\.write/.test(leer(f)), f);
-});
-test("no hay secretos en los archivos ni en el historial de git", () => {
-  const malo = /sb_secret_[A-Za-z0-9_]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}/;
-  const lista = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter((f) => f && existsSync(f) && !/\.(png|svg)$|package-lock/.test(f));
-  for (const f of lista) assert.ok(!malo.test(leer(f)), "posible secreto en " + f);
-  assert.ok(!malo.test(execFileSync("git", ["log", "-p", "--all", "--", ".", ":!package-lock.json"], { encoding: "utf8", maxBuffer: 1 << 28 })), "posible secreto en el historial");
 });
 test("SEO: título, descripción, canónica, sitemap y páginas privadas fuera del índice", () => {
   const mapa = leer("sitemap.xml");
@@ -73,9 +57,18 @@ test("contraste de los textos (WCAG AA, 4,5:1) en claro y oscuro", () => {
   for (const [n, t] of [["claro", claro], ["oscuro", oscuro]]) for (const c of ["texto", "texto-2", "texto-3", "acento-texto", "ambar-texto", "verde", "rojo"]) for (const f of ["bg", "bg-2", "card"]) {
     const k = contraste(t[c], t[f]); assert.ok(k >= 4.5, `${n}: --${c} sobre --${f} = ${k.toFixed(2)}`);
   }
+  // --ambar no llega sobre blanco (2,8:1): solo vale para dibujos y bordes; los textos usan --ambar-texto
+  assert.deepEqual([...css.matchAll(/^([^{}\n]+)\{[^}]*[ ;{]color: var\(--ambar\)/gm)].map((m) => m[1].trim()).filter((x) => !/svg|estrellas/.test(x)), []);
 });
 test("el service worker guarda archivos que existen y no toca los precios", () => {
   const sw = leer("sw.js"), base = JSON.parse(sw.match(/const BASE = (\[[\s\S]*?\]);/)[1]);
   for (const f of base) assert.ok(existsSync(f), f);
   assert.match(sw, /u\.origin !== location\.origin\) return/);
+});
+test("la guía de Supabase coincide con los archivos: todas las migraciones, en orden, y todos los secretos", async () => {
+  const { readdirSync } = await import("node:fs"), guia = leer("supabase/LEEME.md"), paso = guia.split("\n").find((l) => l.startsWith("2. **Crea las tablas**")), m = readdirSync(new URL("../supabase/migraciones/", import.meta.url)).sort();
+  assert.deepEqual([...paso.matchAll(/migraciones\/([\w]+\.sql)/g)].map((x) => x[1]), m, "paso 2"); assert.ok(paso.includes("ejecuta solo estos seis") && m.length === 6);
+  for (const f of m) assert.ok(guia.includes(`| \`migraciones/${f}\` |`), f + " no está en la tabla");
+  for (const x of new Set([...guia.matchAll(/`((?:migraciones|functions)\/[\w./-]+|[\w]+\.sql)`/g)].map((x) => x[1]))) leer("supabase/" + x); // existen
+  for (const [, v] of leer("supabase/functions/importar-precios/index.ts").matchAll(/env\.get\("(\w+)"\)/g)) if (!/^(SUPABASE_|MINISTERIO_API|MIN_ESTACIONES|LOTE|MAX_MS)/.test(v)) assert.ok(guia.includes("`" + v + "`"), v + " no está en la guía");
 });

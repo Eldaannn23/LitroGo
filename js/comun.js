@@ -63,7 +63,19 @@ const GR = (() => {
   const icono = (n, clase = "ico") => `<svg class="${clase}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
   /* ---------- Almacenamiento local seguro ---------- */
-  const leer = (k, def) => { try { const v = localStorage.getItem("gr_" + k); return v ? JSON.parse(v) : def; } catch { return def; } };
+  /* Lo guardado puede estar dañado o ser de otra versión. Un dato así no puede dejar la página sin funcionar: se usa el valor de siempre,
+     y de una lista solo se descartan los elementos que no valen. */
+  const esObjeto = (v) => !!v && typeof v === "object" && !Array.isArray(v), enNumero = (v) => typeof v === "number" && Number.isFinite(v);
+  const CON_SITIO = ["ultimoOrigen", "ultimaPosicion", "posicionIP"];
+  function comoDebe(k, v, def) {
+    if (CON_SITIO.includes(k)) return esObjeto(v) && enNumero(v.lat) && enNumero(v.lon) ? v : def;
+    if (Array.isArray(def)) return Array.isArray(v) ? v.filter(esObjeto) : def;
+    if (esObjeto(def)) return esObjeto(v) ? v : def;
+    if (typeof def === "number") return v !== "" && ["number", "string"].includes(typeof v) && Number.isFinite(Number(v)) ? Number(v) : def;
+    if (typeof def === "string") return typeof v === "string" ? v : def;
+    return v;
+  }
+  const leer = (k, def) => { try { const v = localStorage.getItem("gr_" + k); return v ? comoDebe(k, JSON.parse(v), def) : def; } catch { return def; } };
   const guardar = (k, v) => { try { localStorage.setItem("gr_" + k, JSON.stringify(v)); } catch {} };
 
   /* IndexedDB para la caché del listado completo (son varios MB) */
@@ -138,7 +150,10 @@ const GR = (() => {
     if (!descargas.has(clave)) {
       const todo = clave === "todo";
       descargas.set(clave, pedirMinisterio("EstacionesTerrestres/" + (todo ? "" : "FiltroProvincia/" + clave.slice(1)), (j) => C.leerListado(j, todo ? 8000 : 5), todo ? 60000 : 25000)
-        .then((d) => {
+        .then(async (d) => {
+          // el servicio de reserva puede ir por detrás: lo más viejo no sustituye a lo que ya se tenía
+          const previo = bloques.get(clave) || (await idb.get("v2_" + clave));
+          if (previo?.instante > d.instante && previo.instante <= Date.now() + 10 * 60000) d = { fecha: previo.fecha, instante: previo.instante, estaciones: previo.estaciones };
           const b = { ...d, guardado: Date.now() };
           bloques.set(clave, b); idb.set("v2_" + clave, b); registrarPreciosFavoritos(b);
           return b;
@@ -156,32 +171,41 @@ const GR = (() => {
         .catch((err) => { console.warn("No se pudieron actualizar los precios:", err.message); avisarFecha({ ...b, sinConexion: true }); });
       return { ...b, refrescando: true };
     }
-    try { return await descargarBloque(clave); }
-    catch (err) {
-      if (b && Date.now() - b.instante < CACHE_MAX_HORAS * 3600000) return { ...b, sinConexion: true };
-      throw err;
-    }
+    const reserva = b && Date.now() - b.instante < CACHE_MAX_HORAS * 3600000 ? { ...b, sinConexion: true } : null;
+    const nuevo = descargarBloque(clave);
+    if (!reserva) return nuevo;
+    // Si tarda más de 8 s se enseña lo guardado, con su aviso, y al llegar lo nuevo se cambia
+    let tarde = false;
+    nuevo.then(() => { if (tarde) window.dispatchEvent(new CustomEvent("datosactualizados")); }).catch(() => {});
+    return Promise.race([nuevo.catch(() => reserva), new Promise((ok) => setTimeout(() => { tarde = true; ok(reserva); }, 8000))]);
   }
   /* La fecha que se enseña es la del bloque más antiguo: nunca se presenta un precio como más nuevo de lo que es */
-  function unir(lista) {
+  function unir(lista, faltan = []) {
     const viejo = lista.reduce((a, b) => (b.instante < a.instante ? b : a));
     const d = { fecha: viejo.fecha, instante: viejo.instante, estaciones: lista.length === 1 ? lista[0].estaciones : lista.flatMap((b) => b.estaciones),
-      refrescando: lista.some((b) => b.refrescando), sinConexion: lista.some((b) => b.sinConexion) };
+      refrescando: lista.some((b) => b.refrescando), sinConexion: lista.some((b) => b.sinConexion), faltan };
     avisarFecha(d);
     return d;
   }
-  const avisarFecha = (d) => window.dispatchEvent(new CustomEvent("datoscargados", { detail: { fecha: d.fecha, instante: d.instante, sinConexion: d.sinConexion } }));
+  const avisarFecha = (d) => window.dispatchEvent(new CustomEvent("datoscargados", { detail: { fecha: d.fecha, instante: d.instante, sinConexion: d.sinConexion, refrescando: d.refrescando } }));
 
   /** Todas las gasolineras de España (12 MB). Solo para lo que de verdad lo necesita. */
   const datos = async () => unir([await bloque("todo")]);
-  /** Las gasolineras de las provincias que tocan los puntos dados: [{ lat, lon, radio }]. */
-  async function datosPara(puntos) {
+  /** Las gasolineras de las provincias que tocan los puntos dados: [{ lat, lon, radio }].
+      Con "parcial", si falla alguna provincia vecina se devuelven las demás y "faltan" dice cuáles:
+      quien lo use tiene que avisarlo. Sin él, una lista incompleta es un error. */
+  async function datosPara(puntos, { parcial = false } = {}) {
     const ids = new Set(puntos.flatMap((p) => C.provinciasEn(p.lat, p.lon, p.radio || 1)));
     if (!ids.size) throw new Error("FUERA_DE_ESPANA");
     if (ids.size > 8) return datos();
-    return unir(await Promise.all([...ids].map((id) => bloque("p" + id))));
+    const lista = [...ids], r = await Promise.allSettled(lista.map((id) => bloque("p" + id)));
+    const mal = r.find((x) => x.status === "rejected"), bien = r.filter((x) => x.status === "fulfilled").map((x) => x.value);
+    if (mal && (!parcial || !bien.length)) throw mal.reason;
+    return unir(bien, lista.filter((_, i) => r[i].status === "rejected"));
   }
-  const datosZona = (lat, lon, radio) => datosPara([{ lat, lon, radio }]);
+  const datosZona = (lat, lon, radio, op) => datosPara([{ lat, lon, radio }], op);
+  /** ¿Está abierta ahora mismo? Con la hora del lugar donde está. */
+  const abiertaAhora = (e) => C.abierta(e.horario, Date.now(), C.zonaDe(e.lat));
 
   /** Precios oficiales de un municipio y un combustible en una fecha (dd-mm-aaaa): [{ id, precio }]. */
   async function historicoMunicipio(fecha, idMunicipio, comb) {
@@ -504,7 +528,7 @@ const GR = (() => {
       if (l.some((f) => f.id === e.id)) { l = l.filter((f) => f.id !== e.id); guardar("favoritos", l); return false; }
       l.unshift({ ...resumenEstacion(e), añadido: Date.now() });
       guardar("favoritos", l);
-      registrarPrecio(e);
+      bloques.forEach(registrarPreciosFavoritos); // solo si son precios de hoy: "e" puede venir de una visita anterior
       return true;
     },
     quitar(id) { guardar("favoritos", favoritos.todos().filter((f) => f.id !== id)); },
@@ -529,7 +553,7 @@ const GR = (() => {
   const alertas = {
     todas: () => leer("alertas", []),
     guardar: (l) => guardar("alertas", l),
-    anadir(a) { const l = alertas.todas(); l.unshift({ ...a, id: Date.now().toString(36), creada: Date.now(), ultimoAviso: null }); alertas.guardar(l); },
+    anadir(a) { const l = alertas.todas(); l.unshift({ ...a, id: nuevoId(), creada: Date.now(), ultimoAviso: null }); alertas.guardar(l); },
     quitar(id) { alertas.guardar(alertas.todas().filter((a) => a.id !== id)); },
   };
 
@@ -579,7 +603,7 @@ const GR = (() => {
 
   /* ---------- Opiniones ---------- */
   const opiniones = {
-    todas: () => leer("opiniones", {}),
+    todas: () => Object.fromEntries(Object.entries(leer("opiniones", {})).filter(([, l]) => Array.isArray(l) && l.every(esObjeto))),
     de: (id) => opiniones.todas()[id] || [],
     anadir(id, o) { const t = opiniones.todas(); t[id] = [{ ...o, fecha: Date.now() }]; guardar("opiniones", t); }, // una por gasolinera, como en la cuenta
     quitar(id) { const t = opiniones.todas(); delete t[id]; guardar("opiniones", t); },
@@ -818,7 +842,7 @@ const GR = (() => {
 
   /* ---------- Repostajes ---------- */
   const repostajes = {
-    todos: () => leer("repostajes", []),
+    todos: () => leer("repostajes", []).filter((r) => enNumero(r.fecha) && enNumero(r.litros) && enNumero(r.importe)),
     guardar: (l) => guardar("repostajes", l),
     anadir(r) { const x = { ...r, id: nuevoId() }; repostajes.guardar([x, ...repostajes.todos()].sort((a, b) => b.fecha - a.fecha)); return x; },
     quitar(id) { repostajes.guardar(repostajes.todos().filter((r) => r.id !== id)); },
@@ -837,7 +861,7 @@ const GR = (() => {
   function iniciarTema() {
     ponerTema(temaActual(), false);
     const b = document.getElementById("btn-tema");
-    if (b) b.addEventListener("click", () => ponerTema(temaActual() === "oscuro" ? "claro" : "oscuro"));
+    if (b) b.addEventListener("click", () => GR.ponerTema(temaActual() === "oscuro" ? "claro" : "oscuro"));
     // si el usuario no ha elegido, seguimos al sistema
     try {
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!leer("tema", null)) ponerTema(e.matches ? "oscuro" : "claro", false); });
@@ -848,8 +872,8 @@ const GR = (() => {
   setTimeout(() => idb.limpiar(), 4000);
 
   return {
-    calc: C, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
-    comparar, perfil, vehiculos, nombreCoche, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
+    calc: C, abiertaAhora, temaActual, ponerTema, colorTema, datos, datosPara, datosZona, datosAlertas, estacionesConocidas, extraConocidas, opcionesEstaciones, cargarCercanas, mejorarSelector, opcionesComb,
+    comparar, perfil, vehiculos, nombreCoche, nuevoId, repostajes, resumenEstacion, borrarCache: () => idb.borrarTodo(), notificar,
     API, COMBUSTIBLES, combustible, icono, leer, guardar, historicoMunicipio, distanciaKm, urlMaps, geocodificar, sugerirDirecciones, distanciasCarretera, fuenteDistancias, direccionDe,
     pedirUbicacion, fmtPrecio, fmtEuros, fmtKm, esc, iniciales, logoHTML, favoritos, alertas, evaluarAlerta, comprobarAlertas, opiniones, toast, estrellasHTML, registrarPrecio, hoyClave,
   };

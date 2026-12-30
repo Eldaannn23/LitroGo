@@ -2,24 +2,19 @@
 // oficial de Supabase, contra la base de pruebas con las mismas políticas RLS que producción.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { servir, abrirChrome, contexto, vigilar, guardado, SOL } from "./ayuda/web.mjs";
+import { servir, abrirChrome, contexto, vigilar, guardado, SOL, reenviarA } from "./ayuda/web.mjs";
 import { crearBase, estacion } from "./ayuda/base.mjs";
 import { crearServidor } from "./ayuda/servidor.mjs";
 
 let s, nav, base, sb;
 before(async () => {
   [s, nav, base] = await Promise.all([servir(), abrirChrome(), crearBase()]); sb = await crearServidor(base);
-  await base.servidor("select public.importar_precios($1::jsonb, now())", [JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => estacion(i)))]);
+  await base.importar(Array.from({ length: 12 }, (_, i) => estacion(i + 1)));
 }, { timeout: 60000 });
 after(async () => { await nav?.close(); s?.cerrar(); sb?.cerrar(); });
 
-const reenviar = async (r) => {
-  const q = r.request(), u = new URL(q.url()), h = await q.allHeaders(); for (const k of Object.keys(h)) if (k.startsWith(":") || ["host", "content-length"].includes(k)) delete h[k];
-  try { const x = await fetch(sb.url + u.pathname + u.search, { method: q.method(), headers: h, body: q.postData() || undefined }); await r.fulfill({ status: x.status, headers: Object.fromEntries([...x.headers].filter(([k]) => !/content-(length|encoding)|transfer/.test(k))), body: Buffer.from(await x.arrayBuffer()) }); }
-  catch { await r.abort(); }
-};
 const dispositivo = async () => {
-  const ctx = await contexto(nav, { supabase: reenviar }); await guardado(ctx, { prefUbicacion: "no", ultimoOrigen: { ...SOL, nombre: "Sol, Madrid" }, combustible: "g95" });
+  const ctx = await contexto(nav, { supabase: reenviarA(sb) }); await guardado(ctx, { prefUbicacion: "no", ultimoOrigen: { ...SOL, nombre: "Sol, Madrid" }, combustible: "g95" });
   const p = await ctx.newPage(); p.errores = vigilar(p); p.on("dialog", (d) => d.accept()); await p.goto(s.url + "cuenta.html"); await p.waitForSelector("#nube-invitado:not(.oculto)"); return p;
 };
 const CLAVE = "clave-de-prueba-1";

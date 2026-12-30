@@ -1,0 +1,2 @@
+# Los mismos saltos de línea en todos los equipos: sin esto, al clonar en Windows fallan las pruebas que leen los archivos.
+* text=auto eol=lf
