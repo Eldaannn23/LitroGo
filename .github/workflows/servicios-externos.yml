@@ -2,9 +2,8 @@
 # de otros puede estar caído. Se lanzan a mano (Actions → Servicios externos → Run workflow) y los lunes, y eso solo funciona
 # cuando este archivo está en main. No usan secretos: las claves de los avisos se crean en cada ejecución y no se guardan.
 #
-# Cada servicio tiene dos trabajos:
-#   "Ejecutar: X"     lanza las pruebas. En ROJO si el servicio responde y algo falla. En verde solo dice que no hay fallos.
-#   "Comprobado: X"   certifica que se ha comprobado TODO. Si algo se ha omitido no se ejecuta: sale en gris, NO COMPROBADA.
+# Un trabajo por servicio, independiente de los demás. Dentro de cada uno (servicio.yml): "Ejecutar", que en verde no certifica nada,
+# y "Comprobado", que solo sale en verde si se ha comprobado todo; en gris es NO COMPROBADA.
 #
 # Desde GitHub el Ministerio sale siempre NO COMPROBADO: solo admite conexiones desde la Unión Europea, y GitHub ejecuta en
 # Estados Unidos. Para comprobarlo de verdad, en un ordenador en España: npm run test:ministerio y npm run test:importacion.
@@ -27,80 +26,35 @@ defaults:
     shell: bash # con "pipefail": si las pruebas fallan, falla el paso aunque la salida pase por tee
 
 jobs:
-  ejecutar:
-    name: "Ejecutar: ${{ matrix.nombre }}"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { clave: ministerio, nombre: "Ministerio", orden: "test:ministerio" }
-          - { clave: mapas, nombre: "Photon y OSRM", orden: "test:mapas" }
-          - { clave: importacion, nombre: "Importación con la lista real", orden: "test:importacion" }
-          - { clave: push, nombre: "Avisos push reales (Google)", orden: "test:push" }
-          - { clave: publicada, nombre: "Web publicada", orden: "test:publicada" }
-    outputs: # cada servicio escribe solo la suya
-      ministerio: ${{ steps.resumen.outputs.ministerio }}
-      mapas: ${{ steps.resumen.outputs.mapas }}
-      importacion: ${{ steps.resumen.outputs.importacion }}
-      push: ${{ steps.resumen.outputs.push }}
-      publicada: ${{ steps.resumen.outputs.publicada }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run ${{ matrix.orden }} 2>&1 | tee salida.txt
-      - id: resumen
-        if: always()
-        run: node .github/resumen.mjs "${{ matrix.nombre }}" salida.txt ${{ job.status }} --externo ${{ matrix.clave }}
-
   ministerio:
-    name: "Comprobado: Ministerio"
-    needs: ejecutar
-    if: ${{ !cancelled() && needs.ejecutar.outputs.ministerio == 'aprobada' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: 'echo "Todas las pruebas se han ejecutado con el servicio real y están aprobadas"'
+    name: Ministerio
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Ministerio, orden: "test:ministerio" }
 
-  mapas:
-    name: "Comprobado: Photon y OSRM"
-    needs: ejecutar
-    if: ${{ !cancelled() && needs.ejecutar.outputs.mapas == 'aprobada' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: 'echo "Todas las pruebas se han ejecutado con el servicio real y están aprobadas"'
+  photon:
+    name: Photon
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Direcciones (Photon), orden: "test:photon" }
+
+  osrm:
+    name: OSRM
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Distancias por carretera (OSRM), orden: "test:osrm" }
 
   importacion:
-    name: "Comprobado: Importación con la lista real"
-    needs: ejecutar
-    if: ${{ !cancelled() && needs.ejecutar.outputs.importacion == 'aprobada' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: 'echo "Todas las pruebas se han ejecutado con el servicio real y están aprobadas"'
+    name: Importación real
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Importación con la lista real, orden: "test:importacion" }
 
   push:
-    name: "Comprobado: Avisos push reales (Google)"
-    needs: ejecutar
-    if: ${{ !cancelled() && needs.ejecutar.outputs.push == 'aprobada' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: 'echo "Todas las pruebas se han ejecutado con el servicio real y están aprobadas"'
+    name: Google FCM
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Avisos push reales (Google FCM), orden: "test:push" }
 
   publicada:
-    name: "Comprobado: Web publicada"
-    needs: ejecutar
-    if: ${{ !cancelled() && needs.ejecutar.outputs.publicada == 'aprobada' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: 'echo "Todas las pruebas se han ejecutado con el servicio real y están aprobadas"'
+    name: Web publicada
+    uses: ./.github/workflows/servicio.yml
+    with: { nombre: Web publicada, orden: "test:publicada" }
 
   # Aunque el código no cambie, se descubren fallos nuevos en las librerías
   librerias:
@@ -115,4 +69,4 @@ jobs:
       - run: npm ci
       - run: npm audit 2>&1 | tee salida.txt
       - if: always()
-        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --orden
+        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --vulnerabilidades

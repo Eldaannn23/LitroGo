@@ -10,8 +10,9 @@ export async function crearServidor(base) {
   const claves = new Map(); // correo → { id, contrasena }
   const peticiones = [], autores = []; // autores[i]: usuario que hizo peticiones[i], para pruebas que van a la vez
   // fallar(ruta) → true responde 503 sin ejecutar nada; demora(metodo, ruta) → ms que tarda en ejecutarse, aunque
-  // el navegador ya se haya cansado de esperar (como un servidor de verdad); trasEjecutar(metodo, ruta) → true pierde la respuesta
-  const estado = { caido: false, fallar: null, confirmar: false, demora: null, trasEjecutar: null };
+  // el navegador ya se haya cansado de esperar (como un servidor de verdad); trasEjecutar(metodo, ruta) → true pierde la respuesta;
+  // cortar(ruta) → true corta la conexión SIN ejecutar nada
+  const estado = { caido: false, fallar: null, confirmar: false, demora: null, trasEjecutar: null, cortar: null };
   const sesion = (id, email) => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const user = { id, email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
@@ -32,6 +33,7 @@ export async function crearServidor(base) {
     const u = new URL(req.url, "http://x"), yo = quien(req);
     peticiones.push(`${req.method} ${u.pathname}`); autores.push(yo.uid);
     if (estado.fallar?.(u.pathname)) return fin(503, { code: "503", message: "fallo provocado" });
+    if (estado.cortar?.(u.pathname)) return req.socket.destroy();
     const espera = estado.demora?.(req.method, u.pathname, cuerpo); if (espera) await new Promise((ok) => setTimeout(ok, espera));
     try {
       if (u.pathname.startsWith("/auth/v1/")) {
@@ -42,6 +44,10 @@ export async function crearServidor(base) {
           claves.set(cuerpo.email, { id: rows[0].id, contrasena: cuerpo.password });
           if (estado.confirmar) { claves.get(cuerpo.email).pendiente = true; return fin(200, sesion(rows[0].id, cuerpo.email).user); }
           return fin(200, sesion(rows[0].id, cuerpo.email));
+        }
+        if (r === "admin/users" && req.method === "GET" && yo.rol === "service_role") {
+          const n = Number(u.searchParams.get("per_page")) || 50, { rows } = await base.admin("select id, email from auth.users order by id limit $1 offset $2", [n, n * ((Number(u.searchParams.get("page")) || 1) - 1)]);
+          return fin(200, { users: rows.map((x) => ({ ...x, created_at: new Date(claves.has(x.email) ? Date.now() : 0).toISOString() })), aud: "authenticated" });
         }
         if (r === "admin/users" && yo.rol === "service_role") {
           const { rows } = await base.admin("insert into auth.users (email) values ($1) returning id", [cuerpo.email]);
@@ -83,7 +89,7 @@ export async function crearServidor(base) {
         const [, op, x] = /^(eq|neq|in|gt|gte|is)\.(.*)$/s.exec(v);
         if (op === "is") { if (x !== "null") throw new Error("is." + x); cond.push(`${q(k)} is null`); }
         else if (op === "in") { const l = x.slice(1, -1).split(",").filter(Boolean).map((s) => s.replace(/^"|"$/g, "")); cond.push(`${q(k)}::text = any(${val(l)}::text[])`); }
-        else { const tipo = /_en$|^fecha/.test(k) ? "timestamptz" : "text"; cond.push(`${q(k)}::${tipo} ${{ eq: "=", neq: "<>", gt: ">", gte: ">=" }[op]} ${val(x)}::text::${tipo}`); }
+        else { const tipo = /_en$|^fecha/.test(k) ? "timestamptz" : op[0] === "g" ? "numeric" : "text"; cond.push(`${q(k)}::${tipo} ${{ eq: "=", neq: "<>", gt: ">", gte: ">=" }[op]} ${val(x)}::text::${tipo}`); }
       }
       const donde = cond.length ? " where " + cond.join(" and ") : "";
       const cols = (u.searchParams.get("select") || "*").split(",").map((c) => (c.trim() === "*" ? "*" : q(c.trim()))).join(", ");

@@ -10,3 +10,10 @@ export function culpable({ como, dato = "" }, registro) {
   if (red) return "no se llega al servicio de Google: " + red;
   return `fallo del navegador: ${dato || "no contesta"}, y su registro no menciona ningún error de Google`;
 }
+/** Por qué no ha salido un aviso, según el registro de la función. "deFuera": el servicio de avisos no está disponible o no conoce aún la suscripción.
+    Lo demás (sin intento, claves o petición rechazadas: 400, 401, 403, 413…) es un fallo de LitroGo y la prueba tiene que fallar. */
+export function rechazo(registro) {
+  const l = [...registro.matchAll(/^push: ([\wáéíóúñ]+):? ?(.*?)\r?$/gm)].at(-1); if (!l) return { deFuera: false, porque: "LitroGo no ha intentado enviar nada" };
+  const [porque, como, dato] = l, st = Number(dato);
+  return { deFuera: como === "incierto" || (como === "caducado" && [404, 410].includes(st)) || (como === "rechazado" && (st === 429 || st >= 500 || /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|E(HOST|NET)UNREACH)/.test(dato))), porque };
+}

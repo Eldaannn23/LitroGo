@@ -88,7 +88,22 @@ jobs:
       - run: npm ci
       - run: npm audit 2>&1 | tee salida.txt
       - if: always()
-        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --orden
+        run: node .github/resumen.mjs "npm audit" salida.txt ${{ job.status }} --vulnerabilidades
+
+  # Que pruebas/RESULTADOS.md sea de este código y no de otro. Solo en los PR: es lo que se revisa antes de fusionar
+  informe:
+    name: RESULTADOS.md es de este código
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false } # la rama, no la mezcla con main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24 }
+      - run: npm run test:informe 2>&1 | tee salida.txt # no necesita instalar nada
+      - if: always()
+        run: node .github/resumen.mjs "RESULTADOS.md es de este código" salida.txt ${{ job.status }} --orden
 
   migraciones:
     name: Migraciones, permisos y concurrencia (PostgreSQL ${{ matrix.version }})

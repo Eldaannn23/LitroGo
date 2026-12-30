@@ -277,6 +277,14 @@ test("alertas inteligentes: avisan una vez, repiten si baja más y se rearman si
   assert.equal((await avisos()).length, 0, "con precios viejos no se avisa");
 });
 
+test("una gasolinera solo para socios no impide que la alerta de una zona se rearme", async () => {
+  const x = await crearBase(), u = await x.usuario("zona@prueba.test"), avisos = async () => (await x.servidor("select * from alertas_a_notificar()")).rows.length; let horas = 9;
+  const imp = (p) => x.importar([estacion(1, { g95: p }), estacion(2, { g95: 1.3 }, { tipo_venta: "R" })], `now() - interval '${horas--} hours'`);   // la de socios, siempre por debajo del objetivo
+  await imp(1.5); await x.user(u, "insert into alertas (tipo, lat, lon, radio_km, combustible_id, precio_objetivo) values ('zona', 40.4, -3.7, 10, 'g95', 1.45)"); await x.user(u, "select registrar_push('https://fcm.googleapis.com/fcm/send/z', 'p', 'a')");
+  assert.equal(await avisos(), 0, "la de socios no avisa"); await imp(1.42); assert.equal(await avisos(), 1);
+  await x.servidor("update alertas set ultimo_aviso_en = now(), ultimo_precio = 1.42"); await x.servidor("select rearmar_alertas()"); assert.equal(await avisos(), 0, "sigue barata: no se repite");
+  await imp(1.6); await x.servidor("select rearmar_alertas()"); await imp(1.43); assert.equal(await avisos(), 1, "subió y ha vuelto a bajar");
+});
 test("RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro", async () => {
   const d = (await b.user(ana, "select exportar_mis_datos() as d")).rows[0].d;
   assert.equal(d.perfil.id, ana); assert.equal(d.favoritos.length, 1);

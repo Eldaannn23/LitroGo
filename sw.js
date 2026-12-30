@@ -40,7 +40,7 @@ self.addEventListener("push", (ev) => {
 self.addEventListener("notificationclick", (ev) => {
   ev.notification.close();
   // solo páginas de esta web, venga lo que venga en el aviso
-  let destino = new URL(ev.notification.data?.url || "alertas.html", self.registration.scope);
-  if (!destino.href.startsWith(self.registration.scope)) destino = new URL("alertas.html", self.registration.scope);
+  let destino; try { destino = new URL(ev.notification.data?.url || "alertas.html", self.registration.scope); } catch {}
+  if (!destino?.href.startsWith(self.registration.scope)) destino = new URL("alertas.html", self.registration.scope);
   ev.waitUntil(self.clients.matchAll({ type: "window" }).then((l) => { const v = l.find((c) => c.url.startsWith(destino.href)); return v ? v.focus() : self.clients.openWindow(destino.href); }));
 });

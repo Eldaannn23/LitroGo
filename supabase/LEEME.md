@@ -74,7 +74,7 @@ Hazlo en este orden, y no publiques la web con cuentas hasta terminarlo:
 1. En [supabase.com/dashboard](https://supabase.com/dashboard), mira si el proyecto aparece en pausa. Si aparece, *Restore*. Si no, crea otro.
 2. Crea **aparte un proyecto de pruebas**, sin usuarios reales, y aplícale los pasos 2, 3 y 4 de la puesta en marcha.
 3. Lanza las pruebas contra el de pruebas, con la orden de abajo o desde GitHub: Settings → Environments → `supabase-pruebas` → añade como secretos `SUPABASE_URL`, `SUPABASE_CLAVE_PUBLICA` y `SUPABASE_CLAVE_SERVIDOR`. Después, Actions → Supabase real → Run workflow, y espera a que termine. El botón sale cuando ese archivo está en `main`.
-4. Tienen que salir **6 aprobadas y 0 omitidas**. Una prueba omitida no está aprobada.
+4. Tienen que salir **8 aprobadas y 0 omitidas**. Una prueba omitida no está aprobada, y sin las tres claves no se ejecuta ninguna. Dos de ellas necesitan precios: lanza antes la función `importar-precios`.
 5. Comprueba a mano, con un correo tuyo: registro y correo de confirmación, recuperar la contraseña, exportar tus datos y borrar la cuenta. Para hacerlo, pon en tu copia local de `js/config.js` la dirección y la clave **pública** del proyecto de pruebas, sin subirlo, y añade `http://localhost:8080` a *Redirect URLs*.
 6. Espera una hora y mira que `public.importaciones` tiene dos filas nuevas sin error, y que `select * from cron.job_run_details order by start_time desc limit 5;` no da fallos.
 7. Repite los pasos 2, 3 y 4 de la puesta en marcha en el proyecto definitivo, con un `CRON_SECRET` distinto, y pon su dirección y su clave **pública** en `js/config.js`.
@@ -83,7 +83,9 @@ Hazlo en este orden, y no publiques la web con cuentas hasta terminarlo:
 SUPABASE_URL=https://xxxx.supabase.co SUPABASE_CLAVE_PUBLICA=sb_publishable_... SUPABASE_CLAVE_SERVIDOR=sb_secret_... npm run test:supabase
 ```
 
-Crea dos usuarios temporales sin enviar correos, comprueba migraciones, permisos, límites, vehículos, exportación y borrado, y los elimina. No cambia ningún precio. No guardes la clave secreta en ningún archivo del repositorio. No cubre los correos de confirmación y recuperación, `pg_cron` ni si la función cabe en los límites de tu plan: eso hay que verlo a mano.
+Antes de escribir nada comprueba que el proyecto es de pruebas: se niega si es el de `js/config.js` o si tiene cualquier cuenta que no sea suya. Por eso, si repites las pruebas después del paso 5, borra antes la cuenta que creaste a mano (Authentication → Users).
+
+Crea dos usuarios temporales sin enviar correos, comprueba migraciones, permisos, límites, vehículos, exportación y borrado, y los elimina; si algo no se puede borrar, falla y lo dice. Los de una ejecución que se cortó se borran en la siguiente. No cambia ningún precio, y no escribe la dirección ni las claves en los registros. No guardes la clave secreta en ningún archivo del repositorio. No cubre los correos de confirmación y recuperación, `pg_cron` ni si la función cabe en los límites de tu plan: eso hay que verlo a mano.
 
 **Nunca** pongas la **Secret key** (`sb_secret_...`) ni la `service_role` en `js/config.js`: se saltan todas las reglas. La web lo detecta y se niega a usarla.
 

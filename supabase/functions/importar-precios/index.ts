@@ -285,13 +285,15 @@ Deno.serve(async (req) => {
     if (error) ({ error } = await db.rpc("cargar_lote", lote));   // un corte puntual: se intenta una vez más
     if (error) return abandonar(`lote ${n} de ${lotes}: ${error.message}`);
   }
+  const { data: previas, error: ePrevias } = await db.from("importaciones").select("id").order("id", { ascending: false }).limit(1);   // para no confundir esta publicación con una anterior de la misma fecha
+  if (ePrevias) return abandonar("registro: " + ePrevias.message);
   let { data: publicada, error: ePublicar } = await db.rpc("publicar_importacion", { p_importacion: id });
   if (ePublicar && (!ePublicar.code || /IMPORTACION_DESCONOCIDA/.test(ePublicar.message))) {
     // Sin código no ha contestado la base: se ha perdido la respuesta y puede que SÍ se haya publicado. Si Deno ha
     // repetido la petición por su cuenta, la segunda ya no encuentra la importación: es el mismo caso.
     // descartar_importacion() espera a que termine; después, el registro dice qué ha pasado.
     await db.rpc("descartar_importacion", { p_importacion: id });
-    const { data: hecha } = await db.from("importaciones").select("estaciones, precios, cambios, retiradas").eq("fecha_datos", fecha).is("error", null).order("id", { ascending: false }).limit(1);
+    const { data: hecha } = await db.from("importaciones").select("estaciones, precios, cambios, retiradas").eq("fecha_datos", fecha).gt("id", previas?.[0]?.id ?? 0).is("error", null).order("id", { ascending: false }).limit(1);
     if (hecha?.length) { publicada = hecha[0]; ePublicar = null; }
   }
   if (ePublicar) return abandonar("publicación: " + ePublicar.message);

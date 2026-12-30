@@ -4,3 +4,4 @@ Thumbs.db
 *.local
 node_modules/
 supabase/.temp/
+salidas/

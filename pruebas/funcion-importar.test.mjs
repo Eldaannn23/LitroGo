@@ -78,6 +78,12 @@ test("se publica pero la respuesta se pierde: se da por buena y sin error en el 
   sb.estado.trasEjecutar = (_, r) => r.endsWith("/publicar_importacion"); respuesta = lista([1, 2, 3, 4, 5].map((i) => cruda(i, "1,050"))); let r; try { r = await llamar(); } finally { sb.estado.trasEjecutar = null; }
   assert.equal(r.st, 200, JSON.stringify(r.j)); assert.equal(r.j.estaciones, 5); assert.equal(await precio(), 1.05); assert.equal(await errores(), antes);
 });
+test("la publicación no llega a hacerse y antes hubo otra con la misma fecha: no se da por buena la de antes", async () => {
+  const cuenta = async () => (await base.admin("select count(*) filter (where error is null)::int bien, count(*) filter (where error is not null)::int mal from importaciones")).rows[0], fecha = madrid(Date.now() - 1000), l = (p) => lista([1, 2, 3, 4, 5].map((i) => cruda(i, p)), fecha);
+  respuesta = l("1,045"); assert.equal((await llamar()).st, 200); const antes = await cuenta();
+  sb.estado.cortar = (r) => r.endsWith("/publicar_importacion"); respuesta = l("1,044"); let r; try { r = await llamar(); } finally { sb.estado.cortar = null; }
+  assert.notEqual(r.st, 200, "no se ha publicado nada: " + JSON.stringify(r.j)); assert.equal(await precio(), 1.045); assert.deepEqual(await cuenta(), { bien: antes.bien, mal: antes.mal + 1 }, "queda apuntado");
+});
 test("tres ejecuciones a la vez: acaban bien y los precios son de una sola lista", async () => {
   respuesta = lista([1, 2, 3, 4, 5].map((i) => cruda(i, "1,040"))); const r = await Promise.all([llamar(), llamar(), llamar()]);
   assert.deepEqual(r.map((x) => x.st), [200, 200, 200], JSON.stringify(r)); assert.equal(await precio(), 1.04); assert.equal(Number((await base.admin("select count(distinct fecha_ministerio) from precios_actuales")).rows[0].count), 1);

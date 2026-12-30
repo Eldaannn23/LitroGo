@@ -787,8 +787,14 @@ SALIDA 0
 | La función de Supabase podía ejecutarse fuera de la Unión Europea, donde el Ministerio corta la conexión, y el error del servicio de reserva tapaba el del principal | `programar`, `funcion-importar` |
 | El resumen de GitHub (`resumen.sh`) daba por aprobada una prueba cancelada por agotar su tiempo (Node la cuenta aparte, con `fail 0`) y también una ejecución con cero pruebas. Ahora usa el mismo criterio que esta tabla | `informe` |
 | Las pruebas de servicios de otros se lanzaban en los PR, y un Ministerio que no responde parecía un fallo del código | `informe` |
-| Si fallaba uno de los dos servicios de mapas, no se sabía nada del otro | `con-internet/mapas` |
+| Si fallaba uno de los dos servicios de mapas, no se sabía nada del otro | `con-internet/photon`, `con-internet/osrm` |
 | Un aviso con el contenido `null` no enseñaba nada, y Chrome exige enseñar algo | `informe` |
+| Los servicios externos compartían un trabajo con matriz y cinco salidas comunes. Ahora cada servicio es una llamada independiente con su propio resultado | `informe` |
+| La prueba de avisos reales daba por «no comprobado» un envío que Google rechazaba por culpa de LitroGo. Reproducido con unas claves VAPID equivocadas: Google contesta 403, y ahora la prueba falla | `con-internet/push`, `informe` |
+| Si una publicación no llegaba a hacerse y antes había otra con la misma fecha del Ministerio, la función contestaba que había ido bien, con los datos de la anterior | `funcion-importar` |
+| El informe decía «Correcto» en `npm audit` junto a la descripción «Fallos conocidos en las librerías», y parecía que los había. Ahora sale la cifra que da `npm audit` | `informe` |
+| Nada impedía enseñar en el informe la salida de otro código | `informe`, `npm run test:informe` |
+| La prueba de Supabase real no comprobaba que el proyecto fuera de pruebas, dejaba una fila en `turnos`, callaba si no podía borrar a los usuarios de prueba y daba por aprobado el límite de favoritos sin haberlo mirado | `guion-supabase` |
 | Al clonar en Windows, los archivos cambiaban de saltos de línea y fallaba una prueba | `seguridad` |
 
 ## Fallos reproducidos en la fase 4 (auditoría final)
@@ -821,7 +827,7 @@ Lo que allí se ejecuta y aquí no:
 
 - **Programación con `pg_cron`, `pg_net` y Vault**, en la base oficial de Supabase 15.20 y 17.12: 5 aprobadas en cada una. Incluye las migraciones con el rol `postgres`, la primera instalación, la segunda ejecución, un secreto distinto y una importación lanzada por `pg_cron`. Es su base de datos, **no un proyecto de Supabase**.
 - **Avisos push reales**: 4 aprobadas en Linux.
-- **Pruebas con servicios reales**: a mano y los lunes, fuera de los PR. *Ejecutar* en verde solo dice que no hay fallos; que se ha comprobado lo dice *Comprobado*, que si no queda en gris.
+- **Pruebas con servicios reales**: a mano y los lunes, fuera de los PR. Cada servicio por separado. *Ejecutar* en verde solo dice que no hay fallos; que se ha comprobado lo dice *Comprobado*, que si no queda en gris.
 - **El Ministerio sale como NO COMPROBADO**: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Comprobado el 30/12/2026 con check-host.net desde unos 25 países. El servicio de reserva contesta 503. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
 
 ## No comprobado

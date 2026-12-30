@@ -38,8 +38,10 @@ class Postgres {
     });
   }
 }
+let dicha = false;
 async function nuevaBaseReal() {
   const nombre = "litrogo_prueba_" + randomBytes(6).toString("hex"), u = new URL(REAL), jefe = await new Postgres(REAL).abrir();
+  dicha ||= console.log("Base de datos: PostgreSQL " + (await jefe.c.query("show server_version")).rows[0].server_version) || true;   // la que se ha usado de verdad
   await jefe.exec("create database " + nombre); await jefe.c.end(); u.pathname = "/" + nombre;
   return new Postgres(u.href).abrir();
 }

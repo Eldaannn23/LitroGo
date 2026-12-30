@@ -115,7 +115,7 @@ npm test
 | `avisos` | Avisos push desde la función: caducados, averiados y repetidos (servicio de avisos simulado) |
 | `turnos` | Avisos sin repetir: dos ejecuciones durante más de diez minutos con el reloj controlado, turnos perdidos, cortes y servicios que no contestan |
 | `programar` | `programar_importacion.sql` con las extensiones simuladas: valores mal puestos, secreto distinto, primera instalación y repetición |
-| `informe` | Que `RESULTADOS.md` no pueda dar por aprobada una prueba omitida, fallida o sin ejecutar; y el service worker al recibir avisos |
+| `informe` | Que `RESULTADOS.md` no pueda dar por aprobada una prueba omitida, fallida, sin ejecutar o de otro código; y el service worker al recibir avisos |
 | `cuentas` | Registro, entrada, salida y recuperación de contraseña en Chrome (servidor de cuentas simulado) |
 | `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
 | `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
@@ -130,28 +130,35 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 
 | Orden | Qué comprueba |
 | --- | --- |
-| `npm run test:api` | Ministerio, Photon y OSRM reales. Por separado: `test:ministerio` y `test:mapas` |
+| `npm run test:api` | Ministerio, Photon y OSRM reales. Por separado: `test:ministerio`, `test:photon` y `test:osrm` |
 | `npm run test:importacion` | La lista real del Ministerio importada con la función real: precio a precio contra lo que lee la web, tres veces a la vez, con listas cortadas y con un error de PostgreSQL a mitad de la publicación |
-| `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal, en cuatro partes: registro, recepción, suscripción caducada y renovación. Dice si falla el navegador, Google o LitroGo. Las claves se crean en cada ejecución y no se guardan |
+| `npm run test:push` | Un aviso real por el servicio de Google a un Chrome temporal, en cuatro partes: registro, recepción, suscripción caducada y renovación. Dice si falla el navegador, Google o LitroGo; si Google rechaza el envío por cómo lo hace LitroGo (claves, firma), es un fallo. Las claves se crean en cada ejecución y no se guardan |
 | `npm run test:publicada` | La web publicada en GitHub Pages |
 | `npm run test:postgres` | Migraciones, permisos y varias importaciones a la vez, en un PostgreSQL desechable: `PG_PRUEBAS=postgres://… npm run test:postgres` |
 | `npm run test:extensiones` | Migraciones y programación en la base de datos oficial de Supabase (`supabase/postgres`), con `pg_cron`, `pg_net` y Vault de verdad. Necesita Docker; se ejecuta en GitHub. No es un proyecto de Supabase |
-| `npm run test:supabase` | Un proyecto **real** de Supabase. Sin credenciales no se ejecuta (ver `supabase/LEEME.md`) |
+| `npm run test:supabase` | Un proyecto **real** de Supabase, de pruebas y sin cuentas de nadie. Sin credenciales no se ejecuta (ver `supabase/LEEME.md`) |
 
 ### En GitHub
 
 **Obligatorias** (`pruebas.yml`, en cada Pull Request y al cambiar `main`): `npm test`, tipos, enlaces y archivos, seguridad, `npm audit`, migraciones con permisos y concurrencia en PostgreSQL 15, 17 y 18, y la programación en la base oficial de Supabase 15 y 17. No usan claves ni servicios externos. Solo sale en verde lo aprobado: una prueba fallida, omitida, cancelada o sin ejecutar pone el trabajo en rojo.
 
-**Con servicios reales** (`servicios-externos.yml`, a mano y los lunes; no se lanzan en los Pull Request). Cada servicio tiene dos trabajos:
+**Con servicios reales** (`servicios-externos.yml`, a mano y los lunes; no se lanzan en los Pull Request). Ministerio, Photon, OSRM, importación real, Google FCM y web publicada: cada uno es una llamada independiente a `servicio.yml`, con su propio resultado, así que da igual cuál termine antes. Dentro hay dos trabajos:
 
-- *Ejecutar*: sale en rojo si el servicio responde y algo falla. En verde solo quiere decir que no hay fallos.
-- *Comprobado*: solo se ejecuta si se ha comprobado todo. En gris significa **NO COMPROBADA**, y el resumen dice por qué.
+- *Ejecutar (no certifica)*: sale en rojo si el servicio responde y algo falla. En verde solo quiere decir que no hay fallos.
+- *Comprobado*: solo se ejecuta si todas las pruebas de ese servicio se han ejecutado y están aprobadas. En gris significa **NO COMPROBADA**, y el resumen dice por qué.
 
 El Ministerio sale siempre como NO COMPROBADA en GitHub: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Para comprobarlo de verdad, lanza `npm run test:ministerio` y `npm run test:importacion` en un ordenador en España.
 
+**El informe** (`RESULTADOS.md`, solo en los Pull Request): se comprueba que es del código que se va a fusionar, con una huella de todos los archivos. Si cambias algo después de escribirlo, sale en rojo hasta que se repitan las pruebas:
+
+```bash
+node pruebas/informe.mjs ejecutar salidas/npm.txt npm test   # una por cada orden de la tabla del informe
+node pruebas/informe.mjs salidas                             # lo que no se haya ejecutado sale como NO EJECUTADA
+```
+
 **Un proyecto real de Supabase** (`supabase-real.yml`): solo a mano y con sus secretos. Sin ellos sale en rojo.
 
-El botón para lanzar los dos últimos aparece cuando esos archivos están en `main`.
+El botón para lanzar a mano los servicios reales y la de Supabase aparece cuando esos archivos están en `main`.
 
 ## Logo
 

@@ -51,7 +51,7 @@ test("las librerías externas llevan la firma del archivo exacto que se ha proba
 test("los flujos de GitHub: solo lectura, acciones fijadas y sin secretos en los de los PR", () => {
   for (const f of readdirSync(".github/workflows")) {
     const y = leer(".github/workflows/" + f); assert.match(y, /^permissions:\n {2}contents: read$/m, f); assert.doesNotMatch(y, /pull_request_target|: write/, f);
-    for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /@[0-9a-f]{40}$/, f + ": " + u);
+    for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /@[0-9a-f]{40}$|^\.\/\.github\/workflows\/servicio\.yml$/, f + ": " + u);
     if (/^ {2}pull_request:/m.test(y)) assert.doesNotMatch(y, /secrets\./, f);
   }
 });

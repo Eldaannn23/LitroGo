@@ -1,5 +1,6 @@
 # Prueba un proyecto REAL de Supabase, de pruebas y sin usuarios. Solo se lanza a mano: Actions → Supabase real → Run workflow
 # (el botón sale cuando este archivo está en main). Está aparte porque es el único flujo que usa secretos.
+# Sin los tres secretos, con el proyecto de la web o con uno que tenga cuentas de otras personas: en rojo, NO EJECUTADA y sin tocar nada.
 name: Supabase real
 
 on:
