@@ -1,45 +1,97 @@
 # Resultados de las pruebas
 
 <!-- generado -->
-Código probado: commit `c3b1035b1eb0d47c217e4fdb1c39fba7a97a44be`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome.
+Código probado: commit `0244dcc8e828ddd8282400368eda9e95b44f0b16`
 
-Huella del código: `5b8108715490996a2d04ffe07340580d061dc582341b48c04f4bf30b130e90fa`
+Huella del código: `3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab`
 
-El commit que añade este informe es posterior y solo cambia este archivo. La huella lo demuestra: es la de todos los demás archivos, cada salida la lleva al empezar y al terminar, y GitHub la compara en cada PR (`npm run test:informe`). Tabla y detalle generados por `pruebas/informe.mjs`.
+El commit que añade este informe es posterior y solo cambia este archivo. La huella lo demuestra: es la de todos los demás archivos, cada resultado la lleva, y GitHub la compara en cada PR (`npm run test:informe`). Todo lo que hay hasta «fin de la parte generada» lo escribe `pruebas/informe.mjs`.
 
-| Orden | Resultado | Real o simulado |
-| --- | --- | --- |
-| `npm ci` | **Correcto** | En una copia limpia |
-| `npm test` | **203 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
-| `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
-| `npm run test:enlaces` | **7 aprobadas, 0 fallos, 0 omitidas** | Enlaces, archivos y textos |
-| `npm run test:seguridad` | **7 aprobadas, 0 fallos, 0 omitidas** | Secretos, versiones, firmas y flujos de GitHub |
-| `npm run test:postgres (PostgreSQL 15)` | **78 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
-| `npm run test:postgres (PostgreSQL 17)` | **78 aprobadas, 0 fallos, 0 omitidas** | Igual |
-| `npm run test:postgres (PostgreSQL 18)` | **78 aprobadas, 0 fallos, 0 omitidas** | Igual |
-| `npm audit` | **0 vulnerabilidades** | Busca fallos conocidos en las librerías. Se consulta en internet: vale para el día de la prueba |
-| `RELOJ=2026-10-25T00:30:00Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | La hora repetida de octubre. Servicios simulados |
-| `RELOJ=2026-03-29T01:00:30Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | Recién saltada la hora de marzo. Servicios simulados |
-| `npm run test:api` | **4 aprobadas, 0 fallos, 0 omitidas** | Ministerio, Photon y OSRM **reales** |
-| `npm run test:importacion` | **2 aprobadas, 0 fallos, 0 omitidas** | Lista **real** del Ministerio y función real en PostgreSQL 17 **real**. No es Supabase |
-| `npm run test:push` | **4 aprobadas, 0 fallos, 0 omitidas** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
-| `PUBLICADA=http://localhost… npm run test:publicada` | **5 aprobadas, 0 fallos, 0 omitidas** | Esta rama servida **en local**, con los servicios **reales** |
-| `npm run test:publicada` | **NO COMPROBADA: 1 omitidas sin ejecutar**, 4 aprobadas | La web **publicada hoy**, que es la de `main`: todavía no lleva esta rama |
-| `npm run test:extensiones` | **NO EJECUTADA: 5 omitidas, ninguna aprobada** | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
-| `npm run test:supabase` | **NO EJECUTADA: 8 omitidas, ninguna aprobada** | Un proyecto **real** de Supabase |
+**Aprobada** quiere decir que se han ejecutado todas sus pruebas y ninguna ha fallado ni se ha omitido. **NO COMPROBADA**: alguna se ha omitido, normalmente porque el servicio no responde desde ahí. **NO EJECUTADA**: no hay ningún resultado.
+
+## 1. Ejecutadas en este ordenador
+
+| Orden | Resultado | Entorno | Commit | Real o simulado |
+| --- | --- | --- | --- | --- |
+| `npm ci` | **Aprobada**: termina bien | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Instalación en una copia limpia |
+| `npm test` | **Aprobada**: 220 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
+| `npm run test:tipos` | **Aprobada**: termina bien | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Tipos de la Edge Function |
+| `npm run test:enlaces` | **Aprobada**: 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Enlaces, archivos y textos |
+| `npm run test:seguridad` | **Aprobada**: 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Secretos, versiones, firmas y flujos de GitHub |
+| `npm run test:postgres` (PostgreSQL 15) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | PostgreSQL **real**, con varias conexiones a la vez. **No es Supabase** |
+| `npm run test:postgres` (PostgreSQL 17) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | PostgreSQL **real**, con varias conexiones a la vez. **No es Supabase** |
+| `npm run test:postgres` (PostgreSQL 18) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | PostgreSQL **real**, con varias conexiones a la vez. **No es Supabase** |
+| `npm audit` | **Aprobada**: 0 vulnerabilidades | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Busca fallos conocidos en las librerías. Se consulta en internet: vale para el día de la prueba |
+| `npm run test:web` (2026-10-25T00:30:00Z) | **Aprobada**: 43 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | La hora repetida de octubre. Servicios simulados |
+| `npm run test:web` (2026-03-29T01:00:30Z) | **Aprobada**: 43 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | Windows 10.0.26300, Node 26.14.0 | `0244dcc` | Recién saltada la hora de marzo. Servicios simulados |
+
+## 2. Ejecutadas en GitHub Actions
+
+| Orden | Resultado | Entorno | Commit | Real o simulado |
+| --- | --- | --- | --- | --- |
+| `npm test` | **Aprobada**: 220 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Lo mismo que en local, en Linux |
+| `npm run test:tipos` | **Aprobada**: termina bien | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Tipos de la Edge Function |
+| `npm run test:enlaces` | **Aprobada**: 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Enlaces, archivos y textos |
+| `npm run test:seguridad` | **Aprobada**: 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Secretos, versiones, firmas y flujos |
+| `npm audit` | **Aprobada**: 0 vulnerabilidades | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Fallos conocidos en las librerías |
+| `npm run test:postgres` (PostgreSQL 15) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | PostgreSQL **real**. **No es Supabase** |
+| `npm run test:postgres` (PostgreSQL 17) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | PostgreSQL **real**. **No es Supabase** |
+| `npm run test:postgres` (PostgreSQL 18) | **Aprobada**: 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | PostgreSQL **real**. **No es Supabase** |
+| `npm run test:extensiones` (base de Supabase 15.20.0.013) | **Aprobada**: 9 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Base de datos oficial de Supabase con `pg_cron`, `pg_net` y Vault **reales**. No es un proyecto de Supabase |
+| `npm run test:extensiones` (base de Supabase 17.12.0.013) | **Aprobada**: 9 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas | [GitHub Actions, ubuntu-24.04](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548) | `0244dcc` | Base de datos oficial de Supabase con `pg_cron`, `pg_net` y Vault **reales**. No es un proyecto de Supabase |
+
+## 3. Contra servicios externos reales
+
+| Servicio | En este ordenador, en España | En GitHub, en Estados Unidos | Qué es |
+| --- | --- | --- | --- |
+| Ministerio | **Aprobada**: 2 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` | **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:ministerio`. La lista de precios **real** |
+| Photon | **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas · `0244dcc` | **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:photon`. Buscador de direcciones **real** |
+| OSRM | **Aprobada**: 1 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` | **Aprobada**: 1 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:osrm`. Distancias por carretera **reales** |
+| Importación real | **Aprobada**: 2 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` | **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:importacion` (PostgreSQL 17). La lista **real** del Ministerio con la función real, en PostgreSQL. **No es Supabase** |
+| Google FCM | **Aprobada**: 4 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` | **Aprobada**: 4 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:push`. Un aviso **real** a un Chrome temporal; la base de datos es simulada |
+| Web publicada | **NO COMPROBADA**: 4 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas · `0244dcc` | **NO COMPROBADA**: 1 aprobadas, 0 fallidas, 4 omitidas, 0 canceladas · `0244dcc` · [GitHub](https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709) | `npm run test:publicada`. La web **publicada hoy**, que es la de `main`: no lleva esta rama hasta que se fusione |
+| Esta rama, servida en local | **Aprobada**: 5 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · `0244dcc` | No se lanza ahí | `npm run test:publicada` (PUBLICADA=http://localhost…). Las páginas de esta rama con los servicios **reales** |
+| Supabase real | **NO EJECUTADA**: 0 aprobadas, 0 fallidas, 8 omitidas, 0 canceladas · `0244dcc` | No se lanza ahí | `npm run test:supabase`. Un proyecto **real** de Supabase: su API, Auth y permisos |
+
+## 4. No ejecutadas
+
+- **Supabase real**, en este ordenador: **NO EJECUTADA**: 0 aprobadas, 0 fallidas, 8 omitidas, 0 canceladas. **No está aprobada en ningún sitio.**
+
+## 5. No comprobadas
+
+- **Photon**, en este ordenador: **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas. **No está aprobada en ningún sitio.**
+- **Web publicada**, en este ordenador: **NO COMPROBADA**: 4 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas. **No está aprobada en ningún sitio.**
+- **Ministerio**, en GitHub: **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas. Sí está aprobada en este ordenador.
+- **Photon**, en GitHub: **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas. **No está aprobada en ningún sitio.**
+- **Importación real**, en GitHub: **NO COMPROBADA**: 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas. Sí está aprobada en este ordenador.
+- **Web publicada**, en GitHub: **NO COMPROBADA**: 1 aprobadas, 0 fallidas, 4 omitidas, 0 canceladas. **No está aprobada en ningún sitio.**
+
+## 6. Con fallos o canceladas
+
+Ninguna.
 
 ## Detalle
 
-### npm ci
+### Local ci
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm ci
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:33.847Z
 found 0 vulnerabilities
 SALIDA 0
 ```
 
-### npm test
+### Local npm
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm test
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:39.290Z
 ✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
@@ -145,17 +197,37 @@ SALIDA 0
 ✔ informe: solo es aprobado lo que ha terminado, sin fallos y sin omitidas
 ✔ resumen de GitHub: aprobada, fallida, omitida, cancelada y sin ejecutar son cinco cosas distintas, y solo la primera sale bien
 ✔ npm audit: el informe dice la cifra que da, y sin cifra es un fallo
-✔ informe: una salida de otro código, a medias, de otra orden o con otra configuración no cuenta
+✔ informe: la salida completa de cada orden vale, y con cualquier cambio en la orden deja de valer
+✔ informe: una ejecución parcial, a medias, repetida, de otro código o con otro entorno no cuenta
+✔ informe: filtrar pruebas de verdad, con argumentos o con el entorno, no da nunca una ejecución completa
+✔ informe: con el npm de verdad, la orden exacta vale; con argumentos o con el entorno filtrado, no
+✔ informe: "ejecutar" solo admite una clave conocida, sin argumentos, y limpia el entorno
 ✔ huella: cambia con cualquier archivo menos con el propio informe
 ✔ el resumen entiende la salida de verdad de node --test
 ✔ flujos: los servicios de otros no se lanzan en los PR, y ningún fallo se esconde
-✔ RESULTADOS.md: una fila que falta o que no dice lo mismo que su detalle se detecta
+✔ RESULTADOS.md: separa local, GitHub y servicios externos, y dice de cada una el commit y el entorno
+✔ RESULTADOS.md: cualquier cifra cambiada a mano, fila borrada o commit de otro código se detecta
+✔ informe: un resultado de GitHub solo es aprobado si el trabajo acaba bien, sus cifras lo dicen y es de este código
 ✔ avisos: distingue entre Google, la red y el navegador
 ✔ avisos: un envío rechazado por culpa de LitroGo es un fallo, no una prueba omitida
 ✔ service worker: una bajada nueva vuelve a sonar; el mismo aviso repetido, no; y solo se abren páginas de LitroGo
 ✔ con valores mal puestos no se toca nada: ni las extensiones, ni la función
 ✔ si el secreto no es el de la función, o la función no responde bien, no se programa y se dice por qué
+✔ con una programación que funciona, ningún fallo la cambia, la duplica ni la pierde
+✔ ejecutado a trozos no programa nada
 ✔ primera instalación y segunda ejecución: cambia los datos, no duplica, quita las repetidas y reactiva
+  ✔ si el navegador la cancela, al abrir la web se vuelve a registrar sola
+  ✔ si el navegador la cambia por otra, o es de otra clave, no se espera al día siguiente
+  ✔ nunca vuelve sola si la persona no los había activado, los ha desactivado, ha salido o es otra
+  ✔ desactivarlos mientras se están renovando gana siempre
+✔ avisos: renovar la suscripción
+  ✔ si las rutas llegan antes de abrirse, sigue en pantalla
+  ✔ si las rutas llegan ya abierto, sigue en pantalla
+✔ mapa: el globo de la gasolinera elegida
+  ✔ buscador: la dirección escrita mientras tanto no se pierde, y el botón vuelve a funcionar
+  ✔ comparador: lo mismo
+  ✔ radar parado enseguida: la pantalla no se queda encendida
+✔ ubicación que llega tarde
   ✔ quitar un coche conserva sus repostajes en la cuenta y en los dos dispositivos
   ✔ reportar una opinión desde la página, con uno de los motivos que admite la base
   ✔ una opinión oculta por moderación no se anuncia como pública al volver a escribirla
@@ -247,22 +319,33 @@ SALIDA 0
   ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
   ✔ el campo de dirección marca el foco
 ✔ web
-ℹ pass 203
+ℹ pass 220
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:tipos
+### Local tipos
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:tipos
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:39.324Z
 SALIDA 0
 ```
 
-### npm run test:enlaces
+### Local enl
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:enlaces
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:48.957Z
 ✔ todos los enlaces y archivos locales existen
 ✔ identificadores únicos, etiquetas con su campo e ids que usa el código
 ✔ SEO: título, descripción, canónica, sitemap y páginas privadas fuera del índice
@@ -274,12 +357,18 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:seguridad
+### Local seg
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:seguridad
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:57.579Z
 ✔ sin código en línea y con política de contenido en todas las páginas
 ✔ no hay secretos en los archivos ni en el historial de git
 ✔ privacidad: sigue marcada como borrador mientras falten datos, y nombra todos los servicios externos
@@ -291,12 +380,18 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:postgres (PostgreSQL 15)
+### Local pg15
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:postgres
+ENTORNO PG_PRUEBAS=(puesta)
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:50:39.356Z
 ✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
@@ -380,12 +475,18 @@ Base de datos: PostgreSQL 15.20
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:postgres (PostgreSQL 17)
+### Local pg17
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:postgres
+ENTORNO PG_PRUEBAS=(puesta)
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:53:01.156Z
 ✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
@@ -469,12 +570,18 @@ Base de datos: PostgreSQL 17.12
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:postgres (PostgreSQL 18)
+### Local pg18
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:postgres
+ENTORNO PG_PRUEBAS=(puesta)
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:53:42.487Z
 ✔ fechas: el año también tiene que ser el recibido (0026 no es 1926 ni 2026)
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
@@ -558,19 +665,30 @@ Base de datos: PostgreSQL 18.7
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm audit
+### Local audit
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm audit
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:53:00.529Z
 found 0 vulnerabilities
 SALIDA 0
 ```
 
-### RELOJ=2026-10-25T00:30:00Z npm run test:web
+### Local oct
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:web
+ENTORNO RELOJ=2026-10-25T00:30:00Z
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:54:25.809Z
   ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
   ✔ repetir la sincronización no duplica nada
   ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
@@ -619,12 +737,18 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### RELOJ=2026-03-29T01:00:30Z npm run test:web
+### Local mar
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:web
+ENTORNO RELOJ=2026-03-29T01:00:30Z
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:55:11.245Z
   ✔ lo guardado sin cuenta sube al registrarse y aparece en el otro dispositivo
   ✔ repetir la sincronización no duplica nada
   ✔ quitar en un dispositivo lo quita en el otro, sin resucitar
@@ -673,40 +797,91 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:api
+### Local min
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:ministerio
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:51:08.840Z
 ✔ listado completo: tamaño, fecha, sin duplicados y precios razonables
 ✔ provincia e histórico por municipio y combustible
-✔ distancias por carretera (OSRM)
-✔ direcciones (Photon)
-ℹ pass 4
+ℹ pass 2
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:importacion
+### Local pho
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:photon
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:56:59.394Z
+⚠ SERVICIO EXTERNO CAÍDO: photon.komoot.io no responde (TypeError: UND_ERR_CONNECT_TIMEOUT)
+﹣ direcciones (Photon) # NO COMPROBADA: photon.komoot.io no responde (TypeError: UND_ERR_CONNECT_TIMEOUT)
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+SALIDA 0
+```
+
+### Local osrm
+
+```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:osrm
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:51:48.401Z
+✔ distancias por carretera (OSRM)
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+SALIDA 0
+```
+
+### Local imp
+
+```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:importacion
+ENTORNO PG_PRUEBAS=(puesta)
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:54:25.718Z
 Base de datos: PostgreSQL 17.12
-   {"ok":true,"fecha":"2026-12-30T00:12:52.000Z","descartadas":1,"cambios":39228,"precios":39228,"retiradas":0,"estaciones":11467,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7050}
+   {"ok":true,"fecha":"2026-12-30T10:54:45.000Z","descartadas":1,"cambios":39222,"precios":39222,"retiradas":0,"estaciones":11462,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":23131}
 ✔ la función descarga del Ministerio de verdad y publica todas las gasolineras
 ✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y fallos a medias, también de PostgreSQL
 ℹ pass 2
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:push
+### Local push
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:push
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:54:25.790Z
 ✔ 1. Chrome se registra en Google y LitroGo guarda la suscripción
    aviso recibido: Bajada de precio | REPSOL: 1,450 €/L (tu objetivo: 1,500 €/L)
 ✔ 2. se cumple la alerta y el aviso llega de verdad a Chrome
@@ -716,65 +891,68 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### PUBLICADA=http://localhost… npm run test:publicada
+### Local pub
 
 ```
-✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
-✔ la versión publicada es la de esta carpeta
-   tableta: Precios oficiales del 30/12/2026 1:13
-   ordenador: Precios oficiales del 30/12/2026 1:13
-   móvil: Precios oficiales del 30/12/2026 1:13
-  ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-  ✔ tableta: las páginas abren sin errores y el buscador da precios reales
-  ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
-✔ en Chrome
-ℹ pass 5
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-SALIDA 0
-```
-
-### npm run test:publicada
-
-```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:publicada
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:51:57.349Z
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ﹣ la versión publicada es la de esta carpeta # PUBLICADA OTRA VERSIÓN: difieren js/comun.js, js/principal.js, js/nube.js, js/herramientas.js, sw.js, css/estilos.css. Estas pruebas valen para la publicada, no para esta carpeta
-   móvil: Precios oficiales del 30/12/2026 1:12
+   tableta: Precios oficiales del 30/12/2026 11:52
+   móvil: Precios oficiales del 30/12/2026 11:52
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-   tableta: Precios oficiales del 30/12/2026 1:12
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
-   ordenador: Precios oficiales del 30/12/2026 1:12
+   ordenador: Precios oficiales del 30/12/2026 11:52
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✔ en Chrome
 ℹ pass 4
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 1
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:extensiones
+### Local rama
 
 ```
-﹣ las migraciones se aplican en la base de Supabase con el rol postgres, que no es superusuario, y se pueden repetir # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
-﹣ valores mal puestos: no cambia nada, ni activa las extensiones # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
-﹣ primera instalación con un secreto que no es el de la función: no programa ni guarda nada # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
-﹣ primera instalación buena y segunda ejecución: una sola programación, y Vault con los valores # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
-﹣ pg_cron lanza la importación de verdad, a su hora, y los precios se publican # NO EJECUTADA: falta PG_SUPABASE (la imagen supabase/postgres, recién arrancada)
-ℹ pass 0
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:publicada
+ENTORNO PUBLICADA=http://localhost:56143/LitroGo/
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:55:48.694Z
+✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
+✔ la versión publicada es la de esta carpeta
+   móvil: Precios oficiales del 30/12/2026 11:55
+  ✔ móvil: las páginas abren sin errores y el buscador da precios reales
+   tableta: Precios oficiales del 30/12/2026 11:55
+  ✔ tableta: las páginas abren sin errores y el buscador da precios reales
+   ordenador: Precios oficiales del 30/12/2026 11:55
+  ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
+✔ en Chrome
+ℹ pass 5
 ℹ fail 0
 ℹ cancelled 0
-ℹ skipped 5
+ℹ skipped 0
+ℹ todo 0
 SALIDA 0
 ```
 
-### npm run test:supabase
+### Local sup
 
 ```
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+ORDEN npm run test:supabase
+ENTORNO
+SISTEMA Windows 10.0.26300, Node 26.14.0
+FECHA 2026-12-30T10:52:57.527Z
 ﹣ están aplicadas todas las migraciones, en su última versión # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ quitar un vehículo conserva sus repostajes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ los precios publicados son todos de la misma importación y recientes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
@@ -787,8 +965,52 @@ SALIDA 0
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 8
+ℹ todo 0
 SALIDA 0
 ```
+
+### GitHub pruebas.yml
+
+```
+URL https://github.com/Eldaannn23/LitroGo/actions/runs/52734462548
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+EVENTO push
+FECHA 2026-12-30T10:50:29Z
+TRABAJO Enlaces y archivos | success | ubuntu-24.04 | RESULTADO aprobada · 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Programación con pg_cron, pg_net y Vault (base de Supabase 17.12.0.013) | success | ubuntu-24.04 | RESULTADO aprobada · 9 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO npm run test:tipos | success | ubuntu-24.04 | RESULTADO aprobada · termina bien · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Programación con pg_cron, pg_net y Vault (base de Supabase 15.20.0.013) | success | ubuntu-24.04 | RESULTADO aprobada · 9 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Seguridad | success | ubuntu-24.04 | RESULTADO aprobada · 7 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Migraciones, permisos y concurrencia (PostgreSQL 18) | success | ubuntu-24.04 | RESULTADO aprobada · 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO npm audit | success | ubuntu-24.04 | RESULTADO aprobada · 0 vulnerabilidades · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Migraciones, permisos y concurrencia (PostgreSQL 17) | success | ubuntu-24.04 | RESULTADO aprobada · 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO npm test | success | ubuntu-24.04 | RESULTADO aprobada · 220 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Migraciones, permisos y concurrencia (PostgreSQL 15) | success | ubuntu-24.04 | RESULTADO aprobada · 78 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO RESULTADOS.md es de este código | skipped | ubuntu-24.04 | 
+```
+
+### GitHub servicios-externos.yml
+
+```
+URL https://github.com/Eldaannn23/LitroGo/actions/runs/52734462709
+COMMIT 0244dcc8e828ddd8282400368eda9e95b44f0b16
+EVENTO push
+FECHA 2026-12-30T10:50:29Z
+TRABAJO npm audit | success | ubuntu-24.04 | RESULTADO aprobada · 0 vulnerabilidades · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Ministerio / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO no-comprobada · 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO OSRM / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO aprobada · 1 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Importación real / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO no-comprobada · 0 aprobadas, 0 fallidas, 2 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Web publicada / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO no-comprobada · 1 aprobadas, 0 fallidas, 4 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Photon / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO no-comprobada · 0 aprobadas, 0 fallidas, 1 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO Google FCM / Ejecutar (no certifica) | success | ubuntu-24.04 | RESULTADO aprobada · 4 aprobadas, 0 fallidas, 0 omitidas, 0 canceladas · código 3b127bce2e3dac64254003e78a7edb29bbb5e955d571f210e7a0f0822f63baab
+TRABAJO OSRM / Comprobado | success | ubuntu-24.04 | 
+TRABAJO Photon / Comprobado | skipped | ubuntu-24.04 | 
+TRABAJO Importación real / Comprobado | skipped | ubuntu-24.04 | 
+TRABAJO Ministerio / Comprobado | skipped | ubuntu-24.04 | 
+TRABAJO Google FCM / Comprobado | success | ubuntu-24.04 | 
+TRABAJO Web publicada / Comprobado | skipped | ubuntu-24.04 | 
+```
+
 <!-- fin de la parte generada -->
 
 ## Fallos corregidos en la última auditoría
