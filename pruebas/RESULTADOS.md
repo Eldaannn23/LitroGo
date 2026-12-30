@@ -1,19 +1,23 @@
 # Resultados de las pruebas
 
 <!-- generado -->
-Código probado: commit `555a0a34b3199d13bea6b7ef9853e95f59d5298b`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome. Tabla y detalle generados por `pruebas/informe.mjs`.
+Código probado: commit `c3b1035b1eb0d47c217e4fdb1c39fba7a97a44be`, el 30 de diciembre de 2026, en Windows con Node 26.14.0 y Google Chrome.
+
+Huella del código: `5b8108715490996a2d04ffe07340580d061dc582341b48c04f4bf30b130e90fa`
+
+El commit que añade este informe es posterior y solo cambia este archivo. La huella lo demuestra: es la de todos los demás archivos, cada salida la lleva al empezar y al terminar, y GitHub la compara en cada PR (`npm run test:informe`). Tabla y detalle generados por `pruebas/informe.mjs`.
 
 | Orden | Resultado | Real o simulado |
 | --- | --- | --- |
 | `npm ci` | **Correcto** | En una copia limpia |
-| `npm test` | **196 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
+| `npm test` | **203 aprobadas, 0 fallos, 0 omitidas** | **Simulado**: Supabase, Ministerio y mapas, sin salida a internet. Chrome, Deno y el código son los de verdad |
 | `npm run test:tipos` | **Correcto** | Tipos de la Edge Function |
 | `npm run test:enlaces` | **7 aprobadas, 0 fallos, 0 omitidas** | Enlaces, archivos y textos |
 | `npm run test:seguridad` | **7 aprobadas, 0 fallos, 0 omitidas** | Secretos, versiones, firmas y flujos de GitHub |
-| `npm run test:postgres (PostgreSQL 15)` | **77 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
-| `npm run test:postgres (PostgreSQL 17)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
-| `npm run test:postgres (PostgreSQL 18)` | **77 aprobadas, 0 fallos, 0 omitidas** | Igual |
-| `npm audit` | **Correcto** | Fallos conocidos en las librerías |
+| `npm run test:postgres (PostgreSQL 15)` | **78 aprobadas, 0 fallos, 0 omitidas** | PostgreSQL **real**, varias conexiones a la vez. **No es Supabase** |
+| `npm run test:postgres (PostgreSQL 17)` | **78 aprobadas, 0 fallos, 0 omitidas** | Igual |
+| `npm run test:postgres (PostgreSQL 18)` | **78 aprobadas, 0 fallos, 0 omitidas** | Igual |
+| `npm audit` | **0 vulnerabilidades** | Busca fallos conocidos en las librerías. Se consulta en internet: vale para el día de la prueba |
 | `RELOJ=2026-10-25T00:30:00Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | La hora repetida de octubre. Servicios simulados |
 | `RELOJ=2026-03-29T01:00:30Z npm run test:web` | **43 aprobadas, 0 fallos, 0 omitidas** | Recién saltada la hora de marzo. Servicios simulados |
 | `npm run test:api` | **4 aprobadas, 0 fallos, 0 omitidas** | Ministerio, Photon y OSRM **reales** |
@@ -21,8 +25,8 @@ Código probado: commit `555a0a34b3199d13bea6b7ef9853e95f59d5298b`, el 30 de dic
 | `npm run test:push` | **4 aprobadas, 0 fallos, 0 omitidas** | Aviso **real** por Google (FCM) a un Chrome temporal; la base de datos es simulada |
 | `PUBLICADA=http://localhost… npm run test:publicada` | **5 aprobadas, 0 fallos, 0 omitidas** | Esta rama servida **en local**, con los servicios **reales** |
 | `npm run test:publicada` | **NO COMPROBADA: 1 omitidas sin ejecutar**, 4 aprobadas | La web **publicada hoy**, que es la de `main`: todavía no lleva esta rama |
-| `npm run test:extensiones` | **NO COMPROBADA: 5 omitidas sin ejecutar**, 0 aprobadas | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
-| `npm run test:supabase` | **NO COMPROBADA: 6 omitidas sin ejecutar**, 0 aprobadas | Un proyecto **real** de Supabase |
+| `npm run test:extensiones` | **NO EJECUTADA: 5 omitidas, ninguna aprobada** | Base oficial de Supabase con pg_cron, pg_net y Vault. Aquí no hay Docker: se ejecuta en GitHub (pestaña *Checks* del PR) |
+| `npm run test:supabase` | **NO EJECUTADA: 8 omitidas, ninguna aprobada** | Un proyecto **real** de Supabase |
 
 ## Detalle
 
@@ -73,6 +77,7 @@ SALIDA 0
 ✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
 ✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
 ✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ una gasolinera solo para socios no impide que la alerta de una zona se rearme
 ✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
 ✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
 ✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
@@ -116,9 +121,11 @@ SALIDA 0
 ✔ fechas del Ministerio imposibles o futuras no se importan
 ✔ una respuesta con fichas raras no tira la importación, y una fecha del año 26 no pasa por buena
 ✔ se publica pero la respuesta se pierde: se da por buena y sin error en el registro
+✔ la publicación no llega a hacerse y antes hubo otra con la misma fecha: no se da por buena la de antes
 ✔ tres ejecuciones a la vez: acaban bien y los precios son de una sola lista
-✔ el guion de Supabase pasa contra el simulador, lo dice, y no deja usuarios
-✔ sin credenciales no se da por aprobado: sale como omitido
+✔ el guion de Supabase pasa contra el simulador, lo dice, y no deja nada ni escribe la dirección o las claves
+✔ se niega a tocar un proyecto con cuentas de otros o el de la web, y falla si no puede limpiar
+✔ sin credenciales, o si falta alguna, no se da por aprobado: sale como omitido
 ✔ falta un lote, sea cual sea
 ✔ números fuera de rango: no se admiten al cargar ni, si estuvieran, al publicar
 ✔ lote repetido: el mismo no hace nada; con otro contenido se rechaza y se queda el primero
@@ -137,10 +144,14 @@ SALIDA 0
 ✔ misma fecha con un precio menos: no se queda el de antes
 ✔ informe: solo es aprobado lo que ha terminado, sin fallos y sin omitidas
 ✔ resumen de GitHub: aprobada, fallida, omitida, cancelada y sin ejecutar son cinco cosas distintas, y solo la primera sale bien
+✔ npm audit: el informe dice la cifra que da, y sin cifra es un fallo
+✔ informe: una salida de otro código, a medias, de otra orden o con otra configuración no cuenta
+✔ huella: cambia con cualquier archivo menos con el propio informe
 ✔ el resumen entiende la salida de verdad de node --test
 ✔ flujos: los servicios de otros no se lanzan en los PR, y ningún fallo se esconde
-✔ RESULTADOS.md: cada fila dice lo mismo que su detalle
+✔ RESULTADOS.md: una fila que falta o que no dice lo mismo que su detalle se detecta
 ✔ avisos: distingue entre Google, la red y el navegador
+✔ avisos: un envío rechazado por culpa de LitroGo es un fallo, no una prueba omitida
 ✔ service worker: una bajada nueva vuelve a sonar; el mismo aviso repetido, no; y solo se abren páginas de LitroGo
 ✔ con valores mal puestos no se toca nada: ni las extensiones, ni la función
 ✔ si el secreto no es el de la función, o la función no responde bien, no se programa y se dice por qué
@@ -236,7 +247,7 @@ SALIDA 0
   ✔ un doble clic no crea dos alertas iguales, y otra distinta sí se puede
   ✔ el campo de dirección marca el foco
 ✔ web
-ℹ pass 196
+ℹ pass 203
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -290,6 +301,7 @@ SALIDA 0
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
 ✔ una estación repetida: la web se queda con la primera, como el servidor
+Base de datos: PostgreSQL 15.20
 ✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
 ✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
 ✔ una importación abandonada queda apuntada en el registro y se limpia sola
@@ -319,6 +331,7 @@ SALIDA 0
 ✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
 ✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
 ✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ una gasolinera solo para socios no impide que la alerta de una zona se rearme
 ✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
 ✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
 ✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
@@ -363,7 +376,7 @@ SALIDA 0
 ✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
 ✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
 ✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
-ℹ pass 77
+ℹ pass 78
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -377,6 +390,7 @@ SALIDA 0
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
 ✔ una estación repetida: la web se queda con la primera, como el servidor
+Base de datos: PostgreSQL 17.12
 ✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
 ✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
 ✔ una importación abandonada queda apuntada en el registro y se limpia sola
@@ -406,6 +420,7 @@ SALIDA 0
 ✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
 ✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
 ✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ una gasolinera solo para socios no impide que la alerta de una zona se rearme
 ✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
 ✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
 ✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
@@ -450,7 +465,7 @@ SALIDA 0
 ✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
 ✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
 ✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
-ℹ pass 77
+ℹ pass 78
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -464,6 +479,7 @@ SALIDA 0
 ✔ fechas: la web y el servidor dicen siempre lo mismo, también en todos los cambios de hora de 2000 a 2099
 ✔ precios: decimales exactos y nada de aprovechar un número a medias; igual en la web y en el servidor
 ✔ una estación repetida: la web se queda con la primera, como el servidor
+Base de datos: PostgreSQL 18.7
 ✔ corrección de un precio con la misma fecha: el historial se queda con el bueno
 ✔ el hidrógeno (de 10 a 25 € el kilo) también se importa; un litro a 19,99 € sigue sin valer
 ✔ una importación abandonada queda apuntada en el registro y se limpia sola
@@ -493,6 +509,7 @@ SALIDA 0
 ✔ gasolinera que desaparece: su precio se quita al momento, la ficha al día siguiente, y el historial queda
 ✔ importación del tamaño real: 11.500 gasolineras en 6 lotes
 ✔ alertas inteligentes: avisan una vez, repiten si baja más y se rearman si sube
+✔ una gasolinera solo para socios no impide que la alerta de una zona se rearme
 ✔ RGPD: exportar solo lo propio y borrar la cuenta sin dejar rastro
 ✔ la migración de refuerzo se puede repetir y el reinicio deja todo limpio
 ✔ quitar un vehículo conserva sus repostajes; borrar la cuenta sigue borrándolo todo
@@ -537,7 +554,7 @@ SALIDA 0
 ✔ se acaba el tiempo de la función: para entre lotes y deja el resto para la próxima
 ✔ el envío de verdad: contesta, rechaza, caduca, se cuelga, gotea, corta y no hay nadie
 ✔ el texto del aviso lleva la unidad del Ministerio: €/kg para gas natural e hidrógeno, €/L para lo demás
-ℹ pass 77
+ℹ pass 78
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -662,10 +679,10 @@ SALIDA 0
 ### npm run test:api
 
 ```
-✔ direcciones (Photon)
-✔ distancias por carretera (OSRM)
 ✔ listado completo: tamaño, fecha, sin duplicados y precios razonables
 ✔ provincia e histórico por municipio y combustible
+✔ distancias por carretera (OSRM)
+✔ direcciones (Photon)
 ℹ pass 4
 ℹ fail 0
 ℹ cancelled 0
@@ -676,7 +693,8 @@ SALIDA 0
 ### npm run test:importacion
 
 ```
-   {"ok":true,"fecha":"2026-12-29T23:45:12.000Z","descartadas":1,"cambios":39225,"precios":39225,"retiradas":0,"estaciones":11466,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7324}
+Base de datos: PostgreSQL 17.12
+   {"ok":true,"fecha":"2026-12-30T00:12:52.000Z","descartadas":1,"cambios":39228,"precios":39228,"retiradas":0,"estaciones":11467,"avisadas":0,"push":0,"caducadas":0,"fallidas":0,"ms":7050}
 ✔ la función descarga del Ministerio de verdad y publica todas las gasolineras
 ✔ todos los precios cambiados y tres ejecuciones a la vez; después, listas cortadas y fallos a medias, también de PostgreSQL
 ℹ pass 2
@@ -706,9 +724,9 @@ SALIDA 0
 ```
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ✔ la versión publicada es la de esta carpeta
-   tableta: Precios oficiales del 30/12/2026 0:45
-   ordenador: Precios oficiales del 30/12/2026 0:45
-   móvil: Precios oficiales del 30/12/2026 0:45
+   tableta: Precios oficiales del 30/12/2026 1:13
+   ordenador: Precios oficiales del 30/12/2026 1:13
+   móvil: Precios oficiales del 30/12/2026 1:13
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
@@ -725,11 +743,11 @@ SALIDA 0
 ```
 ✔ todas las rutas y los archivos que enlazan existen; lo que no existe da 404
 ﹣ la versión publicada es la de esta carpeta # PUBLICADA OTRA VERSIÓN: difieren js/comun.js, js/principal.js, js/nube.js, js/herramientas.js, sw.js, css/estilos.css. Estas pruebas valen para la publicada, no para esta carpeta
-   móvil: Precios oficiales del 30/12/2026 0:45
+   móvil: Precios oficiales del 30/12/2026 1:12
   ✔ móvil: las páginas abren sin errores y el buscador da precios reales
-   ordenador: Precios oficiales del 30/12/2026 0:45
-   tableta: Precios oficiales del 30/12/2026 0:45
+   tableta: Precios oficiales del 30/12/2026 1:12
   ✔ tableta: las páginas abren sin errores y el buscador da precios reales
+   ordenador: Precios oficiales del 30/12/2026 1:12
   ✔ ordenador: las páginas abren sin errores y el buscador da precios reales
 ✔ en Chrome
 ℹ pass 4
@@ -762,11 +780,13 @@ SALIDA 0
 ﹣ los precios publicados son todos de la misma importación y recientes # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ un visitante no lee datos privados ni usa funciones del servidor; un usuario tampoco # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ cada usuario solo ve, cambia y borra lo suyo # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ el límite de favoritos de la cuenta gratuita # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ﹣ exportar trae solo lo propio y borrar la cuenta lo borra todo # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
+﹣ no queda ningún dato de prueba en el proyecto # NO EJECUTADA: faltan SUPABASE_URL, SUPABASE_CLAVE_PUBLICA y SUPABASE_CLAVE_SERVIDOR
 ℹ pass 0
 ℹ fail 0
 ℹ cancelled 0
-ℹ skipped 6
+ℹ skipped 8
 SALIDA 0
 ```
 <!-- fin -->
@@ -826,7 +846,7 @@ Cada prueba fallaba con el código de la fase 3 y pasa con el corregido.
 Lo que allí se ejecuta y aquí no:
 
 - **Programación con `pg_cron`, `pg_net` y Vault**, en la base oficial de Supabase 15.20 y 17.12: 5 aprobadas en cada una. Incluye las migraciones con el rol `postgres`, la primera instalación, la segunda ejecución, un secreto distinto y una importación lanzada por `pg_cron`. Es su base de datos, **no un proyecto de Supabase**.
-- **Avisos push reales**: 4 aprobadas en Linux.
+- **Servicios externos** (ejecución 52643436116, el 30/12/2026, con este mismo código más la línea que la lanzaba): Photon, OSRM y Google FCM, comprobados en Linux. Ministerio, importación real y web publicada, NO COMPROBADOS.
 - **Pruebas con servicios reales**: a mano y los lunes, fuera de los PR. Cada servicio por separado. *Ejecutar* en verde solo dice que no hay fallos; que se ha comprobado lo dice *Comprobado*, que si no queda en gris.
 - **El Ministerio sale como NO COMPROBADO**: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Comprobado el 30/12/2026 con check-host.net desde unos 25 países. El servicio de reserva contesta 503. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
 
