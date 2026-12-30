@@ -8,13 +8,29 @@
 -- Cambia las dos líneas marcadas con "<<<" y ejecuta el archivo ENTERO.
 -- Lo hace en este orden, y si algo falla se para ahí:
 --   1. Revisa los dos valores. Si están mal, no cambia nada.
---   2. Activa pg_net y pg_cron si no lo están.
+--   2. Activa pg_net si no lo está: sin ella no se puede preguntar a la función.
 --   3. Llama a la función con el secreto para comprobar que es el mismo que
---      CRON_SECRET (esa llamada no importa precios). Si no lo es, se queda
---      la programación que hubiera, con sus datos anteriores.
---   4. Guarda los valores cifrados en Vault, quita programaciones repetidas,
---      deja una sola y comprueba que todo ha quedado como debe.
+--      CRON_SECRET (esa llamada no importa precios).
+--   4. Activa pg_cron si no lo está, guarda los valores cifrados en Vault, quita
+--      programaciones repetidas, deja una sola y comprueba que todo ha quedado
+--      como debe. O todo o nada.
 -- Se puede repetir para cambiar los datos: nunca quedan dos.
+--
+-- Qué queda cambiado si falla:
+--   · en el paso 1: nada.
+--   · en el 3 o en el 4 (secreto distinto, función que no existe, que da error o
+--     que no contesta, Vault...): lo único que puede quedar es la extensión pg_net
+--     activada, y el mensaje lo dice. Por sí sola no hace nada. La programación que
+--     hubiera, su dirección y su secreto siguen exactamente como estaban.
+--
+-- El secreto: mientras se espera la respuesta está solo en la memoria de esta
+-- conexión, no en ninguna tabla de LitroGo, y se borra de ahí antes de dar
+-- cualquier error. pg_net lo guarda en su cola hasta que envía la petición, y
+-- Vault, cifrado. Pero ten en cuenta dos copias que este archivo no puede evitar:
+--   · El SQL Editor guarda las consultas: borra esta cuando termines.
+--   · Si falla, PostgreSQL apunta en sus registros el texto de la consulta (Logs →
+--     Postgres; solo los ve quien administra el proyecto). Si vas a enseñarlos
+--     a alguien, cambia antes el secreto.
 --
 -- La función se ejecuta siempre en Fráncfort (cabecera x-region): el Ministerio
 -- solo admite conexiones desde la Unión Europea. Si esa región tuviera una avería,
@@ -26,13 +42,14 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- 1 y 2. Revisar los valores, activar las extensiones y preguntar a la función
+-- 1 y 2. Revisar los valores, activar pg_net y preguntar a la función
 -- ---------------------------------------------------------------------
 begin;
 do $$
 declare
   v_url      text := 'https://TU-PROYECTO.supabase.co';   -- <<< tu Project URL
   v_secreto  text := 'CAMBIA-ESTE-SECRETO';               -- <<< lo mismo que pusiste en CRON_SECRET (32 caracteres o más)
+  v_nueva    boolean := not exists (select 1 from pg_extension where extname = 'pg_net');
   v_peticion bigint;
 begin
   v_url := rtrim(btrim(v_url), '/');
@@ -47,78 +64,68 @@ begin
   end if;
 
   execute 'create extension if not exists pg_net';
-  execute 'create extension if not exists pg_cron';
-
   execute $q$ select net.http_post(url := $1, headers := $2, body := '{"comprobar": true}'::jsonb, timeout_milliseconds := 20000) $q$
     into v_peticion
     using v_url || '/functions/v1/importar-precios', jsonb_build_object('Content-Type', 'application/json', 'x-region', 'eu-central-1', 'x-litrogo-cron', v_secreto);
 
-  -- solo la ve esta conexión, y los valores se borran en cuanto se han usado
-  drop table if exists pg_temp.litrogo_programar;
-  create temp table litrogo_programar as select v_peticion as peticion, v_url as url, v_secreto as secreto, null::text as problema;
+  -- para el paso siguiente: en la memoria de esta conexión, sin pasar por ninguna tabla
+  perform set_config('litrogo.programar', jsonb_build_object('peticion', v_peticion, 'url', v_url, 'secreto', v_secreto, 'pg_net_nueva', v_nueva)::text, false);
 end;
 $$;
 commit;   -- pg_net no manda la petición hasta que se confirma
 
 -- ---------------------------------------------------------------------
--- 3. Esperar la respuesta (como mucho, medio minuto)
+-- 3 y 4. Esperar la respuesta (como mucho, medio minuto) y, si es buena, guardar, programar y comprobar.
+--   Aquí no se da ningún error: se apunta el problema y se confirma, para que el secreto se borre de verdad
+--   (un error desharía también ese borrado). El error se da después.
 -- ---------------------------------------------------------------------
 begin;
 do $$
 declare
-  v_id       bigint := (select peticion from litrogo_programar);
+  v_p        jsonb := nullif(current_setting('litrogo.programar', true), '')::jsonb;
   v_r        record;
-  v_problema text := 'La función no ha contestado en 30 segundos. ¿Está desplegada "importar-precios"?';
+  v_dato     record;
+  v_id       uuid;
+  v_job      record;
+  v_n        integer;
+  v_problema text;
 begin
-  for i in 1..60 loop
-    select status_code, coalesce(content, '') as content, timed_out, error_msg into v_r from net._http_response where id = v_id;
-    if found then
-      v_problema := case
-        when v_r.status_code = 200 and v_r.content like '%"comprobacion":"litrogo"%' then null
-        when v_r.status_code = 401 and v_r.content like '%no autorizado%' then 'El secreto NO es el mismo que CRON_SECRET (o CRON_SECRET no está puesto). Míralo en Edge Functions → Secrets.'
-        when v_r.status_code = 401 then 'Supabase ha rechazado la llamada antes de llegar a la función: desactiva "Verify JWT" en importar-precios.'
-        when v_r.status_code = 404 then 'No existe la función "importar-precios" en ese proyecto: despliégala antes.'
-        when v_r.status_code is null then 'No se ha podido llamar a la función: ' || coalesce(v_r.error_msg, 'sin respuesta')
-        when v_r.status_code = 500 then 'La función funciona, pero no puede usar la base: ¿están aplicadas todas las migraciones? ' || left(v_r.content, 200)
-        else 'Respuesta inesperada de la función (¿es una versión anterior?): ' || v_r.status_code || ' ' || left(v_r.content, 200) end;
-      exit;
-    end if;
-    perform pg_sleep(0.5);
-  end loop;
-  update litrogo_programar set problema = v_problema, secreto = case when v_problema is null then secreto end;
-end;
-$$;
-commit;
+  if v_p->>'secreto' is null then raise exception 'Ejecuta el archivo entero, desde el principio. No se ha programado ni cambiado nada.'; end if;
+  begin
+    v_problema := 'La función no ha contestado en 30 segundos. ¿Está desplegada "importar-precios"?';
+    for i in 1..60 loop
+      select status_code, coalesce(content, '') as content, timed_out, error_msg into v_r from net._http_response where id = (v_p->>'peticion')::bigint;
+      if found then
+        v_problema := case
+          when v_r.status_code = 200 and v_r.content like '%"comprobacion":"litrogo"%' then null
+          when v_r.status_code = 401 and v_r.content like '%no autorizado%' then 'El secreto NO es el mismo que CRON_SECRET (o CRON_SECRET no está puesto). Míralo en Edge Functions → Secrets.'
+          when v_r.status_code = 401 then 'Supabase ha rechazado la llamada antes de llegar a la función: desactiva "Verify JWT" en importar-precios.'
+          when v_r.status_code = 404 then 'No existe la función "importar-precios" en ese proyecto: despliégala antes.'
+          when v_r.status_code is null and (v_r.timed_out or v_r.error_msg ilike '%timeout%') then 'La función no ha contestado en 20 segundos. Mira sus registros en Edge Functions → importar-precios → Logs.'
+          when v_r.status_code is null then 'No se ha podido llamar a la función: ' || coalesce(v_r.error_msg, 'sin respuesta')
+          when v_r.status_code >= 500 and v_r.content like '%"comprobacion":"litrogo"%' then 'El secreto es correcto, pero la función no puede usar la base: ¿están aplicadas todas las migraciones? ' || left(v_r.content, 200)
+          when v_r.status_code >= 500 then 'La función ha fallado (' || v_r.status_code || '). Mira sus registros en Edge Functions → importar-precios → Logs. ' || left(v_r.content, 200)
+          else 'Respuesta inesperada de la función (¿es una versión anterior?): ' || v_r.status_code || ' ' || left(v_r.content, 200) end;
+        exit;
+      end if;
+      perform pg_sleep(0.5);
+    end loop;
 
--- ---------------------------------------------------------------------
--- 4. Guardar, programar y comprobar. O todo o nada.
--- ---------------------------------------------------------------------
-begin;
-do $$
-declare
-  v_p    record;
-  v_dato record;
-  v_id   uuid;
-  v_job  record;
-  v_n    integer;
-begin
-  select * into v_p from litrogo_programar;
-  if v_p.problema is not null then
-    raise exception '% No se ha programado ni cambiado nada.', v_p.problema;
-  end if;
+    if v_problema is null then
+      execute 'create extension if not exists pg_cron';
 
-  for v_dato in select * from (values ('litrogo_url', v_p.url, 'URL del proyecto LitroGo'), ('litrogo_cron', v_p.secreto, 'Secreto para llamar a importar-precios')) d (nombre, valor, para) loop
-    select s.id into v_id from vault.secrets s where s.name = v_dato.nombre;
-    if found then perform vault.update_secret(v_id, v_dato.valor, v_dato.nombre, v_dato.para);
-    else perform vault.create_secret(v_dato.valor, v_dato.nombre, v_dato.para); end if;
-  end loop;
+      for v_dato in select * from (values ('litrogo_url', v_p->>'url', 'URL del proyecto LitroGo'), ('litrogo_cron', v_p->>'secreto', 'Secreto para llamar a importar-precios')) d (nombre, valor, para) loop
+        select s.id into v_id from vault.secrets s where s.name = v_dato.nombre;
+        if found then perform vault.update_secret(v_id, v_dato.valor, v_dato.nombre, v_dato.para);
+        else perform vault.create_secret(v_dato.valor, v_dato.nombre, v_dato.para); end if;
+      end loop;
 
-  -- cualquier otra programación que llame a la misma función (otro nombre, u otro usuario) sobra
-  for v_job in select jobid from cron.job where command like '%/functions/v1/importar-precios%' and (jobname is distinct from 'litrogo-importar-precios' or username <> current_user) loop
-    perform cron.unschedule(v_job.jobid);
-  end loop;
-  -- con el mismo nombre, sustituye a la anterior
-  perform cron.schedule('litrogo-importar-precios', '*/30 * * * *', $q$
+      -- cualquier otra programación que llame a la misma función (otro nombre, u otro usuario) sobra
+      for v_job in select jobid from cron.job where command like '%/functions/v1/importar-precios%' and (jobname is distinct from 'litrogo-importar-precios' or username <> current_user) loop
+        perform cron.unschedule(v_job.jobid);
+      end loop;
+      -- con el mismo nombre, sustituye a la anterior
+      perform cron.schedule('litrogo-importar-precios', '*/30 * * * *', $q$
   select net.http_post(
     url     := (select decrypted_secret from vault.decrypted_secrets where name = 'litrogo_url') || '/functions/v1/importar-precios',
     headers := jsonb_build_object(
@@ -129,20 +136,43 @@ begin
     timeout_milliseconds := 150000
   );
   $q$);
-  perform cron.alter_job(job_id := jobid, active := true) from cron.job where jobname = 'litrogo-importar-precios' and not active;   -- por si estaba en pausa
+      perform cron.alter_job(job_id := jobid, active := true) from cron.job where jobname = 'litrogo-importar-precios' and not active;   -- por si estaba en pausa
 
-  -- lo que ha quedado es lo que tenía que quedar
-  select count(*) into v_n from vault.decrypted_secrets
-   where (name = 'litrogo_url' and decrypted_secret = v_p.url) or (name = 'litrogo_cron' and decrypted_secret = v_p.secreto);
-  if v_n <> 2 then raise exception 'Vault no ha guardado bien los valores. No se ha cambiado nada.'; end if;
-  select count(*) into v_n from cron.job where command like '%/functions/v1/importar-precios%';
-  if v_n <> 1 or not exists (select 1 from cron.job where jobname = 'litrogo-importar-precios' and schedule = '*/30 * * * *' and active) then
-    raise exception 'Tendría que haber una sola programación activa y hay %. No se ha cambiado nada.', v_n;
+      -- lo que ha quedado es lo que tenía que quedar
+      select count(*) into v_n from vault.decrypted_secrets
+       where (name = 'litrogo_url' and decrypted_secret = v_p->>'url') or (name = 'litrogo_cron' and decrypted_secret = v_p->>'secreto');
+      if v_n <> 2 then raise exception 'Vault no ha guardado bien los valores.'; end if;
+      select count(*) into v_n from cron.job where command like '%/functions/v1/importar-precios%';
+      if v_n <> 1 or not exists (select 1 from cron.job where jobname = 'litrogo-importar-precios' and schedule = '*/30 * * * *' and active) then
+        raise exception 'Tendría que haber una sola programación activa y hay %.', v_n;
+      end if;
+    end if;
+  exception
+    -- lo hecho desde el "begin" de arriba se ha deshecho: también pg_cron, si la acababa de activar
+    when query_canceled then v_problema := 'Se ha cancelado antes de terminar.';
+    when others then v_problema := 'No se ha podido programar: ' || sqlerrm;
+  end;
+
+  if v_problema is not null then   -- si la petición sigue en la cola, que no salga más tarde ni se quede ahí con el secreto
+    begin delete from net.http_request_queue where id = (v_p->>'peticion')::bigint; exception when others then null; end;
+    v_problema := v_problema || ' No se ha programado nada: si ya había una programación, sigue igual.'
+      || case when (v_p->>'pg_net_nueva')::boolean then ' La extensión pg_net se ha quedado activada; por sí sola no hace nada.' else '' end;
   end if;
-  drop table litrogo_programar;
+  perform set_config('litrogo.programar', jsonb_build_object('hecho', true, 'problema', v_problema)::text, false);
 end;
 $$;
 commit;
+
+-- ---------------------------------------------------------------------
+-- Decir cómo ha ido
+-- ---------------------------------------------------------------------
+do $$
+declare v_p jsonb := nullif(current_setting('litrogo.programar', true), '')::jsonb;
+begin
+  if v_p->>'hecho' is null then raise exception 'No ha llegado al final. Ejecuta el archivo entero.'; end if;
+  if v_p->>'problema' is not null then raise exception '%', v_p->>'problema'; end if;
+end;
+$$;
 
 select 'Programada: cada 30 minutos. El secreto coincide con CRON_SECRET y Vault lo tiene bien guardado.' as resultado;
 

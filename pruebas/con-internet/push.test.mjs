@@ -81,7 +81,7 @@ test("3. el navegador se da de baja sin avisar: Google la da por caducada y se b
 });
 test("4. LitroGo se vuelve a registrar y el aviso llega a la suscripción nueva", { timeout: 150000 }, async (t) => {
   if (!sigue(t)) return;
-  const n = (await sw.evaluate(() => self.vistos.length)), alta = await p.evaluate(() => Promise.race([GR.nube.push.activar().then(() => "ok", (e) => e.message), new Promise((ok) => setTimeout(() => ok("sin respuesta"), 90000))]));
+  const n = (await sw.evaluate(() => self.vistos.length)), alta = await p.evaluate(() => Promise.race([GR.nube.push.renovar().then(() => "ok", (e) => e.message), new Promise((ok) => setTimeout(() => ok("sin respuesta"), 90000))])); // sola, como al abrir la web: el navegador ya no tiene suscripción
   if (alta !== "ok") { const quien = culpable({ como: alta }, leerRegistro()); assert.match(alta === "sin respuesta" ? quien : alta, /^(fallo de Google|no se llega)|^El servicio de avisos de tu navegador no ha aceptado/, `LitroGo no se registra: ${alta}. ${quien}`); return t.skip(`NO COMPROBADA: ${alta}. ${quien}`); }
   assert.equal(await subs(), 1);
   // el servidor la pierde y la web la renueva sola al abrirse (como mucho una vez al día)

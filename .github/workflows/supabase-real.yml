@@ -23,21 +23,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: supabase-pruebas # los secretos se guardan aquí, no en el repositorio (supabase/LEEME.md)
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_CLAVE_PUBLICA: ${{ secrets.SUPABASE_CLAVE_PUBLICA }}
-      SUPABASE_CLAVE_SERVIDOR: ${{ secrets.SUPABASE_CLAVE_SERVIDOR }}
     steps:
-      - name: Sin credenciales no se da por probado
-        run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_CLAVE_PUBLICA" ] || [ -z "$SUPABASE_CLAVE_SERVIDOR" ]; then
-            echo "::error::NO EJECUTADA: faltan los secretos del entorno supabase-pruebas"; exit 1
-          fi
+      # las claves, solo en los dos pasos que las necesitan: "npm ci" ejecuta código de otros
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 24, cache: npm }
+      - name: Sin credenciales no se da por probado
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_CLAVE_PUBLICA: ${{ secrets.SUPABASE_CLAVE_PUBLICA }}
+          SUPABASE_CLAVE_SERVIDOR: ${{ secrets.SUPABASE_CLAVE_SERVIDOR }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_CLAVE_PUBLICA" ] || [ -z "$SUPABASE_CLAVE_SERVIDOR" ]; then
+            echo "::error::NO EJECUTADA: faltan los secretos del entorno supabase-pruebas"; exit 1
+          fi
       - run: npm ci
       - run: npm run test:supabase 2>&1 | tee salida.txt
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_CLAVE_PUBLICA: ${{ secrets.SUPABASE_CLAVE_PUBLICA }}
+          SUPABASE_CLAVE_SERVIDOR: ${{ secrets.SUPABASE_CLAVE_SERVIDOR }}
       - if: always()
         run: node .github/resumen.mjs "Supabase real" salida.txt ${{ job.status }}

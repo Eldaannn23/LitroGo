@@ -120,8 +120,9 @@
   }
 
   /* ======================= FAVORITOS ======================= */
+  let turnoFav = 0;
   async function pintarFavoritos() {
-    const cont = $("#lista-favoritos");
+    const turno = ++turnoFav, cont = $("#lista-favoritos");
     const favs = GR.favoritos.todos();
     if (!favs.length) {
       cont.innerHTML = `<div class="vacio"><div class="icono-grande">${icono("estrella")}</div><h3>Aún no tienes favoritas</h3><p>En el buscador, pulsa "Favorita" en cualquier gasolinera para tenerla siempre a mano aquí.</p></div>`;
@@ -129,6 +130,7 @@
     }
     let actuales = null;
     try { actuales = (await precioDe(favs)).mapa; } catch {}
+    if (turno !== turnoFav) return; // mientras tanto se ha quitado una o han llegado otras de la cuenta
     const cuando = (f) => new Date(f.añadido || Date.now()).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
     const origen = GR.leer("ultimoOrigen", null);
     cont.innerHTML = favs.map((f) => {
@@ -352,7 +354,7 @@
       } catch (err) { GR.toast("Avisos con la web cerrada", err.message, "alerta", 8000); }
       b.disabled = false; pintar();
     });
-    window.addEventListener("cambiosesion", pintar); pintar();
+    ["cambiosesion", "avisospush"].forEach((e) => window.addEventListener(e, pintar)); pintar();
   }
   function refrescarAlertas() {
     $("#a-est").innerHTML = opcionesEstaciones(GR.leer("histSel", null));
@@ -596,12 +598,13 @@
     $("#cerca-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const t = $("#cerca-texto").value.trim(); if (!t) { $("#cerca-texto").focus(); return; }
+      const turno = ++turnoOrigen;
       $("#cerca-origen").innerHTML = '<span class="spinner peq"></span> Buscando la dirección...';
       try {
-        const r = await GR.geocodificar(t);
+        const r = await GR.geocodificar(t); if (turno !== turnoOrigen) return;
         if (!r.length) { GR.toast("No encontrada", "Prueba con otra dirección, una ciudad o un código postal.", "alerta"); pintarOrigenCerca(); return; }
         fijarOrigen({ lat: r[0].lat, lon: r[0].lon, nombre: r[0].nombre });
-      } catch { GR.toast("Sin conexión", "No se pudo buscar la dirección. Inténtalo de nuevo.", "alerta"); pintarOrigenCerca(); }
+      } catch { if (turno !== turnoOrigen) return; GR.toast("Sin conexión", "No se pudo buscar la dirección. Inténtalo de nuevo.", "alerta"); pintarOrigenCerca(); }
     });
     $("#cerca-lista").addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-sel]"); if (!b) return;
@@ -645,13 +648,16 @@
     $("#cerca-lista").innerHTML = `<div class="vacio"><div class="icono-grande">${icono("mira")}</div><h3>¿Dónde estás?</h3><p>Pulsa "Usar mi ubicación" o escribe una dirección y te enseñamos las gasolineras más cercanas con su precio.</p></div>`;
   }
 
+  let turnoOrigen = 0; // lo último que ha pedido la persona manda sobre una respuesta que llega tarde
   async function ubicarme(pulsado, hayAlternativa = false) {
+    const turno = ++turnoOrigen;
     if (pulsado || !cerca.origen) $("#cerca-origen").innerHTML = '<span class="spinner peq"></span> Obteniendo tu ubicación...';
     try {
-      const p = await GR.pedirUbicacion({ forzar: pulsado });
+      const p = await GR.pedirUbicacion({ forzar: pulsado }); if (turno !== turnoOrigen) return;
       fijarOrigen({ lat: p.lat, lon: p.lon, nombre: "Tu ubicación", porIP: !!p.porIP, precision: p.precision });
       if (p.porIP && pulsado) GR.toast("Ubicación aproximada", "Te situamos por tu conexión a internet. Escribe tu dirección para afinar.", "alerta", 8000);
     } catch (err) {
+      if (turno !== turnoOrigen) return;
       if (pulsado) GR.toast("No se pudo obtener tu ubicación", err.message || "Escribe tu dirección.", "alerta", 9000);
       if (cerca.origen) pintarOrigenCerca();
       else if (!hayAlternativa) sinOrigen("No hemos podido saber dónde estás. Escribe una dirección para ver las gasolineras cercanas.");

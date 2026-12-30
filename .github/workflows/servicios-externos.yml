@@ -1,6 +1,6 @@
 # Pruebas con servicios de verdad: Ministerio, Photon, OSRM, los avisos de Google y la web publicada. No bloquean los PR: un servicio
 # de otros puede estar caído. Se lanzan a mano (Actions → Servicios externos → Run workflow) y los lunes, y eso solo funciona
-# cuando este archivo está en main. No usan secretos: las claves de los avisos se crean en cada ejecución y no se guardan.
+# cuando este archivo está en main; antes, subiendo una rama "comprobar/…". No usan secretos: las claves de los avisos se crean en cada ejecución y no se guardan.
 #
 # Un trabajo por servicio, independiente de los demás. Dentro de cada uno (servicio.yml): "Ejecutar", que en verde no certifica nada,
 # y "Comprobado", que solo sale en verde si se ha comprobado todo; en gris es NO COMPROBADA.
@@ -11,6 +11,8 @@ name: Servicios externos
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["comprobar/**"]
   schedule:
     - cron: "17 6 * * 1"
 

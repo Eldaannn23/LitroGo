@@ -654,22 +654,26 @@
   /* ---------- Notificaciones con la web cerrada (Web Push) ---------- */
   const claveVapid = String(cfg.VAPID_PUBLIC_KEY || "");
   const mismosBytes = (a, b) => { const x = new Uint8Array(a || []); return x.length === b.length && x.every((v, i) => v === b[i]); };
+  const bytesVapid = () => Uint8Array.from(atobSeguro(claveVapid), (x) => x.charCodeAt(0));
+  const suscripcion = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  let bajas = 0; // cuántas veces se han desactivado desde esta página
   const push = {
-    /** Una vez al día se vuelve a registrar: el servidor borra las suscripciones que el navegador da por
-        caducadas, y si ha entrado otra persona los avisos tienen que ser los suyos. */
+    /** Al abrir la web: se vuelve a registrar si el navegador ha cancelado o cambiado la suscripción, si es de otra clave o de otra
+        persona y, en todo caso, una vez al día, porque el servidor borra las que el servicio de avisos da por caducadas.
+        "nubePush" existe mientras la persona los quiera (desactivar y salir lo borran): sin él no se crea ninguna nueva. */
     async renovar() {
-      if (!usuario || !push.disponible() || Notification.permission !== "granted" || !(await push.activa())) return;
-      const v = GR.leer("nubePush", null);
-      if (v && v.u === usuario.id && Date.now() - v.t < 86400000) return;
+      if (!usuario || !push.disponible() || Notification.permission !== "granted") return;
+      const v = GR.leer("nubePush", null), suyo = v?.u === usuario.id, s = await suscripcion();
+      if (!s && !suyo) return;
+      if (s && suyo && v.e === s.endpoint && mismosBytes(s.options.applicationServerKey, bytesVapid()) && Date.now() - v.t < 86400000) return;
       await push.activar({ renovando: true });
     },
     disponible: () => configurada && claveVapid.length > 60 && "serviceWorker" in navigator && "PushManager" in window,
-    async activa() { if (!push.disponible()) return false; const reg = await navigator.serviceWorker.getRegistration(); return !!(await reg?.pushManager.getSubscription()); },
+    async activa() { return push.disponible() && !!(await suscripcion()); },
     async activar({ renovando = false } = {}) {
       if (!push.disponible()) throw new Error("Este navegador no admite avisos con la web cerrada.");
       const c = await iniciar(); if (!c || !usuario) throw new Error("Entra en tu cuenta para recibir avisos con la web cerrada.");
-      const reg = await navigator.serviceWorker.ready;
-      const bytes = Uint8Array.from(atobSeguro(claveVapid), (x) => x.charCodeAt(0));
+      const antes = bajas, reg = await navigator.serviceWorker.ready, bytes = bytesVapid();
       let s = await reg.pushManager.getSubscription();
       // una suscripción hecha con otra clave ya no recibe nada: se cambia por una nueva
       if (s && !mismosBytes(s.options.applicationServerKey, bytes)) { await s.unsubscribe(); s = null; }
@@ -678,13 +682,17 @@
         throw new Error(err.name === "NotAllowedError" ? "Permite las notificaciones en el navegador para activarlos." : "El servicio de avisos de tu navegador no ha aceptado el registro. Prueba dentro de unos minutos.");
       }));
       const j = s.toJSON();
+      if (bajas !== antes) { await s.unsubscribe(); return; } // los ha desactivado mientras el navegador contestaba
       await enFila(async (n, t) => {
         const { error } = await pedir(t, n.rpc("registrar_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }));
         if (error) throw new Error(mensaje(error));
-        GR.guardar("nubePush", { u: t.uid, t: Date.now() });
+        if (bajas !== antes) { await pedir(t, n.from("suscripciones_push").delete().eq("endpoint", j.endpoint)); await s.unsubscribe(); return; } // o mientras se registraba
+        GR.guardar("nubePush", { u: t.uid, t: Date.now(), e: j.endpoint });
       }).catch(async (err) => { if (!renovando) await s.unsubscribe(); return conMensaje(err); });
+      emitir("avisospush");
     },
     async desactivar() {
+      bajas++;
       try { localStorage.removeItem("gr_nubePush"); } catch {}
       if (!("serviceWorker" in navigator)) return;
       const reg = await navigator.serviceWorker.getRegistration(), s = await reg?.pushManager?.getSubscription();

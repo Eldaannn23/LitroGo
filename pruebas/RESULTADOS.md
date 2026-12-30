@@ -789,7 +789,26 @@ SALIDA 0
 ℹ skipped 8
 SALIDA 0
 ```
-<!-- fin -->
+<!-- fin de la parte generada -->
+
+## Fallos corregidos en la última auditoría
+
+Cada prueba fallaba con el código anterior y pasa con el corregido.
+
+| Fallo | Prueba |
+| --- | --- |
+| Este informe aceptaba una orden con argumentos añadidos (`-- --test-name-pattern=…`) y no miraba `NODE_OPTIONS`: una ejecución parcial podía salir como completa. Ahora solo se lanza la orden exacta, con el entorno limpio, y se comprueba que están todas las pruebas | `informe` |
+| Lo ejecutado y aprobado en GitHub salía como NO EJECUTADA, y no se decía el commit ni el entorno de cada prueba | `informe` |
+| Las cifras de la tabla se podían cambiar a mano en algunas columnas sin que se notara. Ahora el informe se vuelve a escribir entero desde su detalle y tiene que salir idéntico | `informe` |
+| `programar_importacion.sql` activaba `pg_cron` antes de comprobar el secreto, y al fallar decía que no había cambiado nada | `programar`, `extensiones/programar` |
+| Si fallaba el último paso (Vault o la programación), el secreto se quedaba en una tabla temporal de la conexión | `programar`, `extensiones/programar` |
+| Un error 500 cualquiera de la función se explicaba como «el secreto es correcto, faltan migraciones» | `programar`, `extensiones/programar` |
+| Las claves del Supabase de pruebas estaban a la vista de `npm ci`, que ejecuta programas de otros | `informe` |
+| Las imágenes de PostgreSQL de GitHub no estaban fijadas por su firma | `informe` |
+| Si el navegador cancelaba o cambiaba la suscripción de avisos, no se volvía a crear y la persona dejaba de recibirlos sin saberlo | `recuperacion`, `con-internet/push` |
+| Una ubicación que llegaba tarde pisaba la dirección que se acababa de escribir y dejaba bloqueado el botón «Mi ubicación» | `recuperacion` |
+| El globo de la gasolinera elegida en el mapa no se abría, o se cerraba, si en ese momento llegaban las distancias por carretera | `recuperacion` |
+| Al parar el radar enseguida, la pantalla del móvil se quedaba encendida | `recuperacion` |
 
 ## Fallos corregidos en la fase 5
 
@@ -841,16 +860,7 @@ Cada prueba fallaba con el código de la fase 3 y pasa con el corregido.
 | Sin conexión, una página no visitada enseñaba la portada | `web` |
 | Títulos que saltaban un nivel, tablas que no se movían con el teclado, textos con poco contraste y un campo sin foco visible | `web`, `estatico` |
 
-## En GitHub
-
-Lo que allí se ejecuta y aquí no:
-
-- **Programación con `pg_cron`, `pg_net` y Vault**, en la base oficial de Supabase 15.20 y 17.12: 5 aprobadas en cada una. Incluye las migraciones con el rol `postgres`, la primera instalación, la segunda ejecución, un secreto distinto y una importación lanzada por `pg_cron`. Es su base de datos, **no un proyecto de Supabase**.
-- **Servicios externos** (ejecución 52643436116, el 30/12/2026, con este mismo código más la línea que la lanzaba): Photon, OSRM y Google FCM, comprobados en Linux. Ministerio, importación real y web publicada, NO COMPROBADOS.
-- **Pruebas con servicios reales**: a mano y los lunes, fuera de los PR. Cada servicio por separado. *Ejecutar* en verde solo dice que no hay fallos; que se ha comprobado lo dice *Comprobado*, que si no queda en gris.
-- **El Ministerio sale como NO COMPROBADO**: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Comprobado el 30/12/2026 con check-host.net desde unos 25 países. El servicio de reserva contesta 503. Desde este ordenador, en España, las dos pruebas se ejecutan de verdad (tabla de arriba).
-
-## No comprobado
+## Lo que no comprueba ninguna prueba
 
 - **Un proyecto real de Supabase**: su API, Auth, los correos, los límites de la Edge Function y **si el Ministerio acepta sus conexiones** (desde Fráncfort sí responde, pero no se ha probado desde Supabase). Falta un proyecto y sus claves.
 - **La web publicada con esta versión**: GitHub Pages sirve `main`, que solo tiene la fase 1.

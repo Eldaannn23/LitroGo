@@ -24,32 +24,54 @@ const EXTENSIONES = `create schema vault; create schema cron; create schema net;
     update public.funcion set llamadas = llamadas + 1 returning * into f; si := headers->>'x-litrogo-cron' = f.secreto;
     insert into net._http_response (status_code, content, error_msg) select x.a, x.b, x.c from (values
       ('bien', case when si then 200 else 401 end, case when si then '{"comprobacion":"litrogo","base":true}' else '{"error":"no autorizado"}' end, null),
-      ('jwt', 401, '{"message":"Invalid JWT"}', null), ('no', 404, 'Not found', null), ('vieja', 200, '{"ok":true}', null), ('base', 500, '{"base":false}', null), ('red', null, null, 'no se resuelve el nombre')) x (m, a, b, c)
+      ('jwt', 401, '{"message":"Invalid JWT"}', null), ('no', 404, 'Not found', null), ('vieja', 200, '{"ok":true}', null), ('base', 500, '{"comprobacion":"litrogo","base":false}', null), ('rota', 500, 'Internal Server Error', null), ('arranque', 503, '{"code":"BOOT_ERROR"}', null),
+      ('red', null, null, 'no se resuelve el nombre'), ('lenta', null, null, 'Timeout of 20000 ms reached')) x (m, a, b, c)
      where x.m = f.modo returning id into r;
-    return r; end $$;`;
+    return coalesce(r, 0); end $$;`; // "muda": ni respuesta ni error, como si pg_net estuviera parada
+const MODOS = [["jwt", /Verify JWT/], ["no", /No existe la función/], ["vieja", /versión anterior/], ["base", /secreto es correcto.*migraciones/], ["rota", /ha fallado \(500\)/], ["arranque", /ha fallado \(503\)/], ["red", /no se resuelve/], ["lenta", /no ha contestado en 20 segundos/], ["muda", /no ha contestado en 30 segundos/]];
 async function crear() {
-  const x = await crearBase(), sql = guion.replace(/execute 'create extension .*;/g, ""); await x.pg.exec(EXTENSIONES);
+  const x = await crearBase(), sql = guion.replace(/execute 'create extension .*;/g, "").replace("pg_sleep(0.5)", "pg_sleep(0.01)"); await x.pg.exec(EXTENSIONES);
   x.uno = async (q) => (await x.admin(q)).rows[0];
   x.correr = async (url, s) => {
     const listo = url ? sql.replace(/https:\/\/TU-PROYECTO\.supabase\.co(?=';)/, url).replace(/'CAMBIA-ESTE-SECRETO'(?=;)/, `'${s}'`) : sql;
     try { return await x.pg.exec(listo); } catch (e) { await x.pg.exec("rollback").catch(() => {}); throw e; }
   };
+  /** Ni en la memoria de la conexión ni en tablas temporales queda el secreto. */
+  x.sinSecreto = async (s) => { assert.ok(!((await x.uno("select current_setting('litrogo.programar', true) v")).v || "").includes(s), "el secreto se queda en la conexión"); assert.equal((await x.uno("select count(*)::int n from pg_class where relpersistence = 't'")).n, 0); };
   x.foto = async () => JSON.stringify([(await x.admin("select name, secret from vault.secrets order by 1")).rows, (await x.admin("select jobid::int, jobname, schedule, active, command from cron.job order by 1")).rows]);
   return x;
 }
 
 test("con valores mal puestos no se toca nada: ni las extensiones, ni la función", async () => {
   assert.equal(guion.match(/^\s*create extension/gim), null, "ninguna extensión fuera del bloque que revisa los valores");
-  for (const e of ["pg_net", "pg_cron"]) assert.ok(guion.indexOf(`'create extension if not exists ${e}'`) > guion.indexOf("Falta la extensión supabase_vault"), e + " se activa después de revisar");
+  const donde = (t) => { assert.equal(guion.split(t).length, 2, t); return guion.indexOf(t); };
+  assert.ok(donde("'create extension if not exists pg_net'") > donde("raise exception 'Falta la extensión supabase_vault"), "pg_net, después de revisar los valores"); assert.ok(donde("'create extension if not exists pg_cron'") > donde("if v_problema is null then\n"), "pg_cron, solo si el secreto es el de la función");
   const x = await crear(), antes = await x.foto(); await assert.rejects(x.correr(), /TU-PROYECTO/);
   for (const [u, s, m] of [["http://abc.supabase.co", A, /dirección/], ["https://abc.supabase.co.malo.com", A, /dirección/], ["https://abc.supabase.co/functions", A, /dirección/], [URL_A, "corto", /secreto/], [URL_A, "CAMBIA-ESTE-SECRETO", /secreto/], [URL_A, "a".repeat(20) + " " + "a".repeat(20), /secreto/], [URL_A, "ñ".repeat(40), /secreto/]]) await assert.rejects(x.correr(u, s), m, u + " " + s);
   assert.equal(await x.foto(), antes); assert.equal((await x.uno("select llamadas n from funcion")).n, 0);
 });
 test("si el secreto no es el de la función, o la función no responde bien, no se programa y se dice por qué", async () => {
   const x = await crear(), antes = await x.foto(); await assert.rejects(x.correr(URL_A, C), /NO es el mismo que CRON_SECRET/);
-  assert.equal((await x.uno("select secreto s from litrogo_programar")).s, null, "el secreto rechazado no se queda en la conexión");
-  for (const [modo, m] of [["jwt", /Verify JWT/], ["no", /No existe la función/], ["vieja", /versión anterior/], ["base", /migraciones/], ["red", /no se resuelve/]]) { await x.admin("update funcion set modo = $1", [modo]); await assert.rejects(x.correr(URL_A, A), m, modo); }
+  await x.sinSecreto(C);
+  for (const [modo, m] of MODOS) { await x.admin("update funcion set modo = $1", [modo]); await assert.rejects(x.correr(URL_A, A), (e) => m.test(e.message) && /No se ha programado nada/.test(e.message) && !e.message.includes(A), modo); await x.sinSecreto(A); }
   assert.equal(await x.foto(), antes);
+});
+test("con una programación que funciona, ningún fallo la cambia, la duplica ni la pierde", async () => {
+  const x = await crear(); await x.correr(URL_A, A); await x.sinSecreto(A); const buena = await x.foto();
+  await assert.rejects(x.correr("https://xyz.supabase.co", C), /NO es el mismo/); assert.equal(await x.foto(), buena, "secreto distinto");
+  for (const [modo, m] of MODOS) { await x.admin("update funcion set modo = $1", [modo]); await assert.rejects(x.correr("https://xyz.supabase.co", A), m, modo); assert.equal(await x.foto(), buena, modo); }
+  // la función contesta bien, pero falla algo de lo que viene después: Vault, la programación o la comprobación final
+  await x.admin("update funcion set modo = 'bien', secreto = $1", [C]); await x.admin("insert into cron.job (jobname, schedule, command) values ('repetida', '0 * * * *', '/functions/v1/importar-precios')"); const conDos = await x.foto();
+  for (const [f, cuerpo, m] of [["vault.update_secret(i uuid, a text, b text, c text) returns void", "begin raise exception 'vault averiado'; end", /vault averiado/], ["vault.update_secret(i uuid, a text, b text, c text) returns void", "begin end", /Vault no ha guardado bien/], ["cron.schedule(a text, b text, c text) returns bigint", "begin raise exception 'cron averiado'; end", /cron averiado/], ["cron.schedule(a text, b text, c text) returns bigint", "begin return 0; end", /una sola programación activa|Tendría que haber/]]) {
+    const firma = f.split(" returns")[0].replace(/(\w+) (uuid|text)/g, "$2"), antes = (await x.uno(`select pg_get_functiondef('${firma}'::regprocedure) d`)).d;
+    if (/return 0/.test(cuerpo)) await x.admin("update cron.job set schedule = '0 0 * * *' where jobname like 'litrogo%'"); const foto = /return 0/.test(cuerpo) ? await x.foto() : conDos;
+    await x.admin(`create or replace function ${f} language plpgsql as $f$ ${cuerpo} $f$`); await assert.rejects(x.correr("https://xyz.supabase.co", C), m); assert.equal(await x.foto(), foto, "se deshace entero: " + m); await x.sinSecreto(C); await x.admin(antes);
+  }
+  await x.correr("https://xyz.supabase.co", C); await x.sinSecreto(C); assert.equal((await x.uno("select count(*)::int n from cron.job")).n, 1, "arreglado, programa y quita la repetida");
+});
+test("ejecutado a trozos no programa nada", async () => {
+  const x = await crear(), antes = await x.foto(), [, segunda, tercera] = guion.replace(/execute 'create extension .*;/g, "").split(/^-- -+\n-- (?:3 y 4\.|Decir cómo)/m).map((t) => "-- " + t);
+  await assert.rejects(x.pg.exec(segunda), /archivo entero/); await x.pg.exec("rollback"); await assert.rejects(x.pg.exec(tercera), /archivo entero/); assert.equal(await x.foto(), antes);
 });
 test("primera instalación y segunda ejecución: cambia los datos, no duplica, quita las repetidas y reactiva", async () => {
   const x = await crear(), r = await x.correr(URL_A, A); assert.match(r.at(-1).rows[0].resultado, /Programada/);
@@ -61,5 +83,5 @@ test("primera instalación y segunda ejecución: cambia los datos, no duplica, q
   await x.correr("https://xyz.supabase.co", C);
   assert.deepEqual((await x.admin("select name, secret from vault.secrets order by 1")).rows, [{ name: "litrogo_cron", secret: C }, { name: "litrogo_url", secret: "https://xyz.supabase.co" }]);
   assert.deepEqual((await x.admin("select jobname, active from cron.job order by 1")).rows, [{ jobname: "ajena", active: true }, { jobname: "litrogo-importar-precios", active: true }], "la que no es de LitroGo no se toca");
-  assert.equal((await x.uno("select to_regclass('pg_temp.litrogo_programar') t")).t, null);
+  await x.sinSecreto(C);
 });

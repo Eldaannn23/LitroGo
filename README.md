@@ -95,7 +95,7 @@ Esto solo puede hacerlo el responsable de la web:
 
 ## Pruebas
 
-Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar. El último resultado de cada una está en [`pruebas/RESULTADOS.md`](pruebas/RESULTADOS.md), que se genera con `node pruebas/informe.mjs`.
+Hace falta Node 22 o posterior y Google Chrome. La web no necesita nada de esto para funcionar. El último resultado de cada una está en [`pruebas/RESULTADOS.md`](pruebas/RESULTADOS.md), que escribe `pruebas/informe.mjs` y separa lo ejecutado en un ordenador, en GitHub y contra servicios reales.
 
 ```bash
 npm install
@@ -114,14 +114,15 @@ npm test
 | `funcion-importar` | La Edge Function real, con Deno, y fallos provocados en cada paso de la importación |
 | `avisos` | Avisos push desde la función: caducados, averiados y repetidos (servicio de avisos simulado) |
 | `turnos` | Avisos sin repetir: dos ejecuciones durante más de diez minutos con el reloj controlado, turnos perdidos, cortes y servicios que no contestan |
-| `programar` | `programar_importacion.sql` con las extensiones simuladas: valores mal puestos, secreto distinto, primera instalación y repetición |
-| `informe` | Que `RESULTADOS.md` no pueda dar por aprobada una prueba omitida, fallida, sin ejecutar o de otro código; y el service worker al recibir avisos |
+| `programar` | `programar_importacion.sql` con las extensiones simuladas: valores mal puestos, secreto distinto, función que falla o no contesta, primera instalación, repetición y cambio de secreto |
+| `informe` | Que `RESULTADOS.md` no pueda dar por aprobada una prueba omitida, fallida, sin ejecutar, a medias, filtrada con argumentos o de otro código; y el service worker al recibir avisos |
 | `cuentas` | Registro, entrada, salida y recuperación de contraseña en Chrome (servidor de cuentas simulado) |
 | `sincronizacion` | Dos dispositivos y dos cuentas con la librería oficial de Supabase (servidor simulado con las mismas políticas) |
 | `web` | Las páginas en Chrome, con fallos provocados en cada servicio externo |
 | `revision` | Fallos encontrados al revisar juntos los PR 1 y 2 |
 | `cola` | La fila de sincronización: peticiones de más de 30 s, dos pestañas, cambios de cuenta, cortes, reintentos y respuestas que llegan tarde |
 | `auditoria` | Fallos de la auditoría final: fechas y precios iguales en la web y el servidor, topes, historial y programación |
+| `recuperacion` | Avisos que el navegador cancela o cambia, ubicaciones que llegan después de escribir una dirección y el globo del mapa cuando llegan las rutas |
 | `guion-supabase` | Que el guion para un Supabase real funciona, contra el simulador |
 
 Para repetir las de la web en otra fecha, por ejemplo la noche del cambio de hora: `RELOJ=2026-10-25T00:30:00Z npm run test:web`.
@@ -142,19 +143,24 @@ Las que necesitan internet están en `pruebas/con-internet/` y se lanzan aparte.
 
 **Obligatorias** (`pruebas.yml`, en cada Pull Request y al cambiar `main`): `npm test`, tipos, enlaces y archivos, seguridad, `npm audit`, migraciones con permisos y concurrencia en PostgreSQL 15, 17 y 18, y la programación en la base oficial de Supabase 15 y 17. No usan claves ni servicios externos. Solo sale en verde lo aprobado: una prueba fallida, omitida, cancelada o sin ejecutar pone el trabajo en rojo.
 
-**Con servicios reales** (`servicios-externos.yml`, a mano y los lunes; no se lanzan en los Pull Request). Ministerio, Photon, OSRM, importación real, Google FCM y web publicada: cada uno es una llamada independiente a `servicio.yml`, con su propio resultado, así que da igual cuál termine antes. Dentro hay dos trabajos:
+**Con servicios reales** (`servicios-externos.yml`, a mano, los lunes y en las ramas `comprobar/…`; no se lanzan en los Pull Request). Ministerio, Photon, OSRM, importación real, Google FCM y web publicada: cada uno es una llamada independiente a `servicio.yml`, con su propio resultado, así que da igual cuál termine antes. Dentro hay dos trabajos:
 
 - *Ejecutar (no certifica)*: sale en rojo si el servicio responde y algo falla. En verde solo quiere decir que no hay fallos.
 - *Comprobado*: solo se ejecuta si todas las pruebas de ese servicio se han ejecutado y están aprobadas. En gris significa **NO COMPROBADA**, y el resumen dice por qué.
 
 El Ministerio sale siempre como NO COMPROBADA en GitHub: su servidor solo admite conexiones desde la Unión Europea y GitHub ejecuta en Estados Unidos. Para comprobarlo de verdad, lanza `npm run test:ministerio` y `npm run test:importacion` en un ordenador en España.
 
-**El informe** (`RESULTADOS.md`, solo en los Pull Request): se comprueba que es del código que se va a fusionar, con una huella de todos los archivos. Si cambias algo después de escribirlo, sale en rojo hasta que se repitan las pruebas:
+**El informe** (`RESULTADOS.md`, solo en los Pull Request): se comprueba que es del código que se va a fusionar, con una huella de todos los archivos, y que dice exactamente lo mismo que su detalle. Si cambias algo después de escribirlo, sale en rojo hasta que se repitan las pruebas:
 
 ```bash
-node pruebas/informe.mjs ejecutar salidas/npm.txt npm test   # una por cada orden de la tabla del informe
-node pruebas/informe.mjs salidas                             # lo que no se haya ejecutado sale como NO EJECUTADA
+git push origin HEAD:refs/heads/comprobar/informe      # GitHub prueba este código sin tocar el PR
+node pruebas/informe.mjs ejecutar salidas npm          # en tu ordenador: una clave cada vez (npm, tipos, enl, seg, pg17...)
+node pruebas/informe.mjs github salidas 123 456        # los números de las ejecuciones de GitHub, cuando terminen
+node pruebas/informe.mjs escribir salidas              # lo que falte sale como NO EJECUTADA
+git push origin --delete comprobar/informe
 ```
+
+`ejecutar` solo lanza la orden exacta de esa clave, sin argumentos y con el entorno limpio: así no se puede contar como completa una ejecución con pruebas filtradas. Además comprueba que en la salida están todas las pruebas de sus archivos.
 
 **Un proyecto real de Supabase** (`supabase-real.yml`): solo a mano y con sus secretos. Sin ellos sale en rojo.
 

@@ -189,6 +189,7 @@
   function pintarMapa(ajustarVista = true) {
     if (modoGoogle) { centrarGoogle(); return; }
     if (!mapa) return;
+    const conGlobo = marcadores.get(estado.seleccionado)?.isPopupOpen(); // si se repinta con un globo abierto, se vuelve a abrir
     capaMarcadores.clearLayers(); marcadores.clear();
     if (marcadorYo) marcadorYo.remove();
     if (circulo) circulo.remove();
@@ -199,7 +200,7 @@
       icon: L.divIcon({ className: "", html: '<div class="yo"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
     }).bindTooltip("Tu punto de búsqueda. Arrástralo si no está bien situado.").addTo(mapa);
     marcadorYo.on("dragend", () => {
-      const p = marcadorYo.getLatLng();
+      const p = marcadorYo.getLatLng(); olvidarUbicacion();
       buscarDesde({ lat: p.lat, lon: p.lng, nombre: "Punto elegido en el mapa", exacto: true }, true);
     });
     circulo = L.circle([o.lat, o.lon], { radius: estado.radio * 1000, color: GR.colorTema("--acento") || "#00b86b", weight: 1.5, opacity: 0.6, fillOpacity: 0.04, dashArray: "6 6", interactive: false }).addTo(mapa);
@@ -214,6 +215,7 @@
       m.addTo(capaMarcadores);
       marcadores.set(e.id, m);
     });
+    if (conGlobo && !ajustarVista) marcadores.get(estado.seleccionado)?.openPopup();
     if (!ajustarVista) return;
     if (visibles().length) {
       const b = L.latLngBounds(visibles().slice(0, 25).map((e) => [e.lat, e.lon]).concat([[o.lat, o.lon]]));
@@ -502,7 +504,7 @@
     document.querySelectorAll(".marcador").forEach((m) => m.classList.toggle("sel", m.dataset.id === id));
     if (modoGoogle) { centrarGoogle(estado.resultados.find((e) => e.id === id)); return; }
     const m = marcadores.get(id);
-    if (m && desdeLista && mapa) { mapa.flyTo(m.getLatLng(), Math.max(mapa.getZoom(), 15), { duration: 0.6 }); setTimeout(() => m.openPopup(), 650); }
+    if (m && desdeLista && mapa) { mapa.flyTo(m.getLatLng(), Math.max(mapa.getZoom(), 15), { duration: 0.6 }); setTimeout(() => { if (estado.seleccionado === id) marcadores.get(id)?.openPopup(); }, 650); } // el de ese momento: puede haberse repintado
     if (!desdeLista) {
       let t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`);
       if (!t) { const idx = visibles().findIndex((e) => e.id === id); if (idx >= 0) { estado.mostrar = idx + 10; pintarLista(); t = document.querySelector(`.tarjeta[data-id="${CSS.escape(id)}"]`); } }
@@ -512,15 +514,16 @@
 
   /* ---------- Ubicación y dirección ---------- */
   let turnoUbicacion = 0;
+  const botonUbicacion = (buscando) => { const b = $("#btn-ubicacion"); b.disabled = buscando; b.lastChild.textContent = buscando ? " Localizando..." : " Mi ubicación"; };
+  /** La persona ha elegido otro punto: la posición o la dirección que estuviera en camino ya no vale. */
+  const olvidarUbicacion = () => { botonUbicacion(false); return ++turnoUbicacion; };
   function avisarImprecisa(p) {
     if (p.bloqueada) GR.toast("Ubicación bloqueada en el navegador", "Te situamos de forma aproximada por tu conexión a internet. Para usar la exacta, pulsa el icono que hay a la izquierda de la dirección de la página, permite la ubicación y recarga.", "alerta", 12000);
     else if (p.porIP) GR.toast("Ubicación aproximada", "Tu navegador no nos ha dado la ubicación exacta, así que te situamos por tu conexión a internet. Escribe tu dirección o arrastra el punto azul del mapa para afinar.", "alerta", 9000);
     else if (p.precision > 1500) GR.toast("Ubicación aproximada", `Tu navegador solo sabe dónde estás con un margen de ${fmtKm(p.precision / 1000)}. Para distancias exactas escribe tu dirección o arrastra el punto azul del mapa.`, "alerta", 9000);
   }
   async function usarUbicacion(forzar = false) {
-    const b = $("#btn-ubicacion"), turno = ++turnoUbicacion;
-    const listo = () => { if (turno === turnoUbicacion) { b.disabled = false; b.lastChild.textContent = " Mi ubicación"; } };
-    b.disabled = true; b.lastChild.textContent = " Localizando...";
+    const turno = ++turnoUbicacion; botonUbicacion(true);
     // Si el navegador tarda, se empieza con la posición aproximada y, cuando llega la buena, se actualiza sola
     const alMejorar = (mejor) => {
       const o = estado.origen;
@@ -532,12 +535,14 @@
     try {
       p = await GR.pedirUbicacion({ forzar: forzar === true, alMejorar });
     } catch (err) {
-      listo();
+      if (turno !== turnoUbicacion) return;
+      botonUbicacion(false);
       GR.toast("No pudimos obtener tu ubicación", err.message + " Mientras tanto, puedes escribir tu dirección.", "error", 12000);
       $("#direccion").focus();
       return;
     }
-    listo();
+    if (turno !== turnoUbicacion) return; // ha escrito una dirección o ha encendido el radar mientras tanto
+    botonUbicacion(false);
     GR.guardar("prefUbicacion", "si");
     $("#direccion").value = "";
     if (!p.provisional) avisarImprecisa(p);
@@ -585,10 +590,14 @@
   btnRadar.addEventListener("click", async () => {
     if (vigia !== null) return pararRadar();
     if (!navigator.geolocation) return GR.toast("Radar no disponible", "Tu navegador no permite obtener la ubicación.", "error");
-    turnoUbicacion++;
+    olvidarUbicacion();
     vigia = navigator.geolocation.watchPosition(pasoRadar, (e) => { if (e.code === 1) pararRadar("El navegador tiene bloqueada la ubicación para esta web. Permítela y vuelve a activar el radar."); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
     pintarRadar();
-    try { bloqueoPantalla = await navigator.wakeLock?.request("screen"); } catch {}
+    const este = vigia;
+    try {
+      const b = await navigator.wakeLock?.request("screen");
+      if (vigia === este) bloqueoPantalla = b; else b?.release(); // se ha parado antes de que el navegador contestara
+    } catch {}
   });
   window.addEventListener("pagehide", () => pararRadar());
 
@@ -612,7 +621,7 @@
   sug.addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     const s = sugeridas[+b.dataset.i];
-    pararRadar(); turnoUbicacion++;
+    pararRadar(); olvidarUbicacion();
     $("#direccion").value = s.nombre.split(",").slice(0, 3).join(",");
     sug.classList.add("oculto");
     buscarDesde({ ...s, exacto: true });
@@ -632,12 +641,12 @@
     sug.classList.add("oculto");
     const q = $("#direccion").value.trim();
     if (!q) { if (estado.origen) calcular(); else usarUbicacion(); return; }
-    pararRadar(); turnoUbicacion++;
+    pararRadar(); const turno = olvidarUbicacion();
     try {
-      const r = await GR.geocodificar(q);
+      const r = await GR.geocodificar(q); if (turno !== turnoUbicacion) return;
       if (!r.length) { GR.toast("Dirección no encontrada", "Prueba con otra dirección, ciudad o código postal.", "error"); return; }
       buscarDesde({ ...r[0], exacto: true });
-    } catch { GR.toast("Error de búsqueda", "No se pudo localizar la dirección. Revisa tu conexión.", "error"); }
+    } catch { if (turno === turnoUbicacion) GR.toast("Error de búsqueda", "No se pudo localizar la dirección. Revisa tu conexión.", "error"); }
   });
 
   /* ---------- Ventana de ubicación ---------- */
